@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worth the Wait — design directions</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 17px/1.5 ui-sans-serif, system-ui, sans-serif; background: #F3F3F1; color: #16161A; padding: 48px 24px 80px; }
+  main { max-width: 1040px; margin: 0 auto; }
+  h1 { font-size: 34px; line-height: 1.1; font-weight: 650; }
+  .intro { max-width: 62ch; margin: 12px 0 36px; color: #4A4A55; }
+  .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  a.dir { display: flex; flex-direction: column; text-decoration: none; color: inherit; border-radius: 20px; overflow: hidden; min-height: 400px; padding: 24px; justify-content: flex-end; gap: 8px; }
+  a.dir:focus-visible { outline: 3px solid #16161A; outline-offset: 3px; }
+  a.dir h2 { font-size: 30px; line-height: 1; font-weight: 400; }
+  a.dir p { font-size: 15px; line-height: 1.4; }
+  .sw { display: flex; gap: 6px; margin-bottom: auto; }
+  .sw i { width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(128,128,128,.35); }
+  a.ember { background: radial-gradient(120% 70% at 50% 0%, #34142A, #1E0E18 60%); color: #F9EADB; }
+  .ember h2 { font-family: 'Young Serif', Georgia, serif; }
+  a.ink { background: #EEF2F6; color: #1B2A6B; border-top: 7px solid #D2342B; border-bottom: 7px solid #1B2A6B; }
+  .ink h2 { font-family: 'Cormorant Garamond', Georgia, serif; font-style: italic; font-size: 38px; }
+  a.constellation { background: linear-gradient(180deg, #081627, #1B3A5C); color: #EEF3F8; }
+  .constellation h2 { font-family: 'Marcellus', Georgia, serif; }
+  a.bloom { background: linear-gradient(180deg, #FFD23F 0 45%, #FFF6E0 45%); color: #1D1B3A; }
+  .bloom h2 { font-family: 'Bagel Fat One', sans-serif; }
+  .note { margin-top: 32px; font-size: 15px; color: #4A4A55; max-width: 62ch; }
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Cormorant+Garamond:ital,wght@1,500&family=Marcellus&family=Young+Serif&display=swap" rel="stylesheet">
+</head>
+<body>
+<main>
+  <h1>Four ways Worth the Wait could look</h1>
+  <p class="intro">Each one is the same four screens: arriving, talking, watching your profile deepen, and being introduced. Open them on a phone or in a narrow window, and allow the microphone on the call screen to see the visual respond to your voice.</p>
+  <div class="grid">
+    <a class="dir ember" href="ember/index.html">
+      <span class="sw"><i style="background:#C9502B"></i><i style="background:#F2A541"></i><i style="background:#E77FA1"></i><i style="background:#F9EADB"></i></span>
+      <h2>Ember</h2>
+      <p>A glowing orb that gains a layer of colour with everything it learns. Warm, late-night, intimate.</p>
+    </a>
+    <a class="dir ink" href="ink/index.html">
+      <span class="sw"><i style="background:#1B2A6B"></i><i style="background:#D2342B"></i><i style="background:#fff"></i></span>
+      <h2>Ink</h2>
+      <p>One pen line slowly draws your portrait. Your match arrives as a sealed letter. Patient and literary.</p>
+    </a>
+    <a class="dir constellation" href="constellation/index.html">
+      <span class="sw"><i style="background:#FFF1C9"></i><i style="background:#FF8A6B"></i><i style="background:#0F2A47"></i></span>
+      <h2>Constellation</h2>
+      <p>Each thing you share becomes a named star. A match is a second sky that lines up with yours.</p>
+    </a>
+    <a class="dir bloom" href="bloom/index.html">
+      <span class="sw"><i style="background:#1F8A4C"></i><i style="background:#FF6FA5"></i><i style="background:#FFD23F"></i><i style="background:#1D1B3A"></i></span>
+      <h2>Bloom</h2>
+      <p>A plant that grows with every call, then winds around someone else's. Bright, playful, a little silly.</p>
+    </a>
+  </div>
+  <p class="note">The wording, names and photos are placeholders. On the profile screen, drag the slider to see how each visual looks as a profile goes from 1 to 10.</p>
+</main>
+</body>
+</html>

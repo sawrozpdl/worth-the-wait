@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ember — Worth the Wait</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600&family=Young+Serif&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared.css">
+<style>
+  :root {
+    --bg: #1E0E18; --desk: #110810;
+    --fg: #F9EADB; --muted: #C7A49B; --line: rgba(249,234,219,.28); --chip: rgba(249,234,219,.12);
+    --accent: #F2A541;
+    --btn-bg: #F9EADB; --btn-fg: #1E0E18; --radius: 999px;
+    --display: 'Young Serif', Georgia, serif; --body: 'Albert Sans', system-ui, sans-serif;
+  }
+  .phone { background: radial-gradient(120% 70% at 50% 0%, #34142A 0%, #1E0E18 60%); }
+  .screen { justify-content: flex-end; }
+  .photo.you { background: radial-gradient(circle at 35% 30%, #F6C667, #C9502B 70%); color: #1E0E18; }
+  .photo.them { background: radial-gradient(circle at 35% 30%, #C3A2F0, #5B3FA8 70%); color: #fff; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  // One orb. Each point of profile strength adds a layer of colour; your voice makes it move.
+  const WARM = ['#7A1E2C','#A8322D','#C9502B','#E0762F','#F2A541','#F6C667','#F4A6A0','#E77FA1','#C86BB0','#FFE9C4'];
+  const COOL = ['#2E2470','#463298','#5B3FA8','#7C5BD0','#9D7BE0','#C3A2F0','#8FB4F0','#6E8FE0','#B58BE8','#E9DEFF'];
+
+  function orb(ctx, cx, cy, R, layers, t, lv, pal, glow) {
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 2.3);
+    g.addColorStop(0, glow + '.30)'); g.addColorStop(1, glow + '0)');
+    ctx.fillStyle = g; ctx.fillRect(cx - R * 2.3, cy - R * 2.3, R * 4.6, R * 4.6);
+    const n = Math.max(1, Math.ceil(layers));
+    for (let i = n - 1; i >= 0; i--) {
+      const r = R * (0.42 + 0.065 * i);
+      const fade = i === n - 1 ? Math.min(1, layers - i + 0.15) : 1;
+      ctx.beginPath();
+      for (let a = 0; a <= 72; a++) {
+        const th = a / 72 * Math.PI * 2;
+        const k = r * (1 + (0.04 + 0.13 * lv) * Math.sin(th * (2 + i % 3) + t * (0.6 + i * 0.13) + i)
+                         + 0.03 * Math.sin(th * 5 - t * 0.9 + i * 2));
+        const x = cx + k * Math.cos(th), y = cy + k * Math.sin(th);
+        a ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.closePath();
+      ctx.globalAlpha = 0.34 * fade;
+      ctx.fillStyle = pal[i % pal.length];
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const core = ctx.createRadialGradient(cx - R * 0.1, cy - R * 0.12, 0, cx, cy, R * 0.5);
+    core.addColorStop(0, 'rgba(255,236,200,' + (0.35 + 0.4 * lv) + ')'); core.addColorStop(1, 'rgba(255,236,200,0)');
+    ctx.fillStyle = core; ctx.beginPath(); ctx.arc(cx, cy, R * 0.5, 0, 7); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  window.WTW_DRAW = (ctx, s) => {
+    const { w, h, t, level } = s;
+    const yT = { arrive: 0.33, call: 0.34, profile: 0.2, match: 0.24 }[s.screen];
+    const rT = { arrive: 0.34, call: 0.36, profile: 0.2, match: 0.2 }[s.screen];
+    const cy = s.sm('cy', yT) * h;
+    const R = s.sm('r', rT) * w * (1 + level * 0.22 + 0.02 * Math.sin(t * 1.3));
+    const inMatch = s.screen === 'match';
+    const gap = s.sm('gap', inMatch ? [0.5, 0.36, 0.22, 0.1][s.pitch] : 0) * w;
+    if (inMatch || gap > 2) {
+      const near = s.sm('near', inMatch ? [0.45, 0.8, 1, 1][s.pitch] : 0);
+      orb(ctx, w / 2 + gap / 2, cy, R * (0.6 + 0.4 * near), s.strength, t + 9, level * 0.6, COOL, 'rgba(140,110,240,');
+    }
+    orb(ctx, w / 2 - gap / 2, cy, R, s.strength, t, level, WARM, 'rgba(242,120,60,');
+  };
+</script>
+<script src="../shared.js"></script>
+</body>
+</html>

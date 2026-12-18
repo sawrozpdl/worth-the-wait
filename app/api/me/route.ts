@@ -1,0 +1,59 @@
+import { cookies } from 'next/headers';
+import { NextResponse } from 'next/server';
+import { cfg } from '../../../server/config.mjs';
+import { getUser, deleteUser, validUid, userExists, hasPhoto, blockedReason } from '../../../server/store.mjs';
+import { currentIntro, viewFor, withdraw, debriefDue } from '../../../server/intros.mjs';
+
+export const dynamic = 'force-dynamic';
+
+// A person is an id in a cookie: issued here to anyone while testing locally, or only through an
+// invite link when INVITE_ONLY=1. Proper sign-in replaces this before a public launch.
+async function identify() {
+  const c = cfg();
+  const jar = await cookies();
+  let uid = jar.get('wtw_uid')?.value || '';
+  if (c.inviteOnly) return userExists(uid) ? uid : null;
+  if (!validUid(uid)) {
+    uid = crypto.randomUUID();
+    jar.set('wtw_uid', uid, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 365 });
+  }
+  return uid;
+}
+
+export async function GET() {
+  const c = cfg();
+  const uid = await identify();
+  if (!uid) return NextResponse.json({ invited: false, simulated: c.fake });
+  const user = getUser(uid);
+  const last = user.sessions[user.sessions.length - 1];
+  const blocked = blockedReason(user);
+  const photo = hasPhoto(uid);
+  const intro = currentIntro(uid);
+  return NextResponse.json({
+    invited: true,
+    simulated: c.fake,
+    hasConsent: !!user.consentAt,
+    calls: user.sessions.length,
+    strength: user.strength,
+    ready: user.ready && photo,
+    needsPhoto: user.ready && !photo,
+    photo,
+    missing: user.missing,
+    recap: user.profile?.recap || [],
+    processing: last?.status === 'processing',
+    lastFailed: last?.status === 'failed',
+    canCall: !blocked,
+    blockedReason: blocked,
+    maxCallSeconds: c.maxCallSeconds,
+    intro: intro ? viewFor(intro, uid) : null,
+    debriefDue: !!debriefDue(uid),
+  });
+}
+
+export async function DELETE() {
+  const jar = await cookies();
+  const uid = jar.get('wtw_uid')?.value || '';
+  if (validUid(uid)) { withdraw(uid); deleteUser(uid); }
+  jar.delete('wtw_uid');
+  return NextResponse.json({ deleted: true });
+}

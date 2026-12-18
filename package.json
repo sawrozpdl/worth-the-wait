@@ -1,0 +1,27 @@
+{
+  "name": "worththewait",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-$HOME/.config/worththewait/system-ca.pem} node server.mjs",
+    "build": "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-$HOME/.config/worththewait/system-ca.pem} next build",
+    "start": "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-$HOME/.config/worththewait/system-ca.pem} NODE_ENV=production node server.mjs",
+    "smoke": "node scripts/relay-smoke.mjs",
+    "handshake": "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-$HOME/.config/worththewait/system-ca.pem} node scripts/vertex-handshake.mjs",
+    "founder": "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-$HOME/.config/worththewait/system-ca.pem} node scripts/founder.mjs",
+    "flow": "node scripts/flow-test.mjs"
+  },
+  "dependencies": {
+    "google-auth-library": "^9.15.0",
+    "next": "^15.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}

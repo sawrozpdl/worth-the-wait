@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Constellation — Worth the Wait</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared.css">
+<style>
+  :root {
+    --bg: #0B1D33; --desk: #06111F;
+    --fg: #EEF3F8; --muted: #9DB2C9; --line: rgba(238,243,248,.3); --chip: rgba(238,243,248,.12);
+    --accent: #FF8A6B;
+    --btn-bg: #FFF1C9; --btn-fg: #0B1D33; --radius: 8px;
+    --display: 'Marcellus', Georgia, serif; --body: 'Outfit', system-ui, sans-serif;
+  }
+  .phone { background: linear-gradient(180deg, #081627 0%, #0F2A47 70%, #1B3A5C 100%); }
+  .screen { justify-content: flex-end; align-items: center; text-align: center; }
+  .st { align-items: center; }
+  .actions { justify-content: center; }
+  h1 { font-size: 42px; letter-spacing: .01em; }
+  .strength { justify-content: center; }
+  .learned { display: none; } /* here the sky itself lists what was learned */
+  .preview { width: 100%; }
+  .photo.you { background: #FFF1C9; color: #0B1D33; }
+  .photo.them { background: #FF8A6B; color: #0B1D33; }
+  .photos { justify-content: center; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  window.WTW_COPY = { profileTitle: 'Your sky so far' };
+
+  // Every thing you share becomes a star. A match is a second sky that lines up with yours.
+  const MINE = [[.2,.7],[.35,.45],[.5,.6],[.62,.35],[.8,.5],[.72,.75],[.45,.2],[.25,.25],[.88,.22],[.55,.88]];
+  const LABEL = ['Sundays outdoors','close to family','would relocate','wants children','dry humour',
+                 'early riser','reads at night','cooks for friends','direct when upset','slow to trust'];
+  const THEIRS = [[.1,.4],[.35,.45],[.48,.3],[.62,.35],[.9,.68],[.72,.75],[.4,.82]];
+  const SHARED = [1, 3, 5];
+  const rnd = (i) => { const x = Math.sin(i * 127.1) * 43758.5453; return x - Math.floor(x); };
+
+  function sky(ctx, pts, count, color, t, lv, glow) {
+    const n = Math.min(pts.length, Math.floor(count)), part = count - n;
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.globalAlpha = 0.5; ctx.beginPath();
+    for (let i = 0; i < n; i++) i ? ctx.lineTo(pts[i][0], pts[i][1]) : ctx.moveTo(pts[i][0], pts[i][1]);
+    if (n > 0 && n < pts.length) ctx.lineTo(pts[n - 1][0] + (pts[n][0] - pts[n - 1][0]) * part, pts[n - 1][1] + (pts[n][1] - pts[n - 1][1]) * part);
+    ctx.stroke(); ctx.globalAlpha = 1;
+    for (let i = 0; i < n; i++) {
+      const [x, y] = pts[i], r = 2.6 + lv * 2.5 + 0.6 * Math.sin(t * 2 + i);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 12 + lv * 22);
+      g.addColorStop(0, glow + '.5)'); g.addColorStop(1, glow + '0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 12 + lv * 22, 0, 7); ctx.fill();
+      ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    }
+    return n;
+  }
+
+  window.WTW_DRAW = (ctx, s) => {
+    const { w, h, t, level } = s;
+    for (let i = 0; i < 70; i++) {
+      ctx.globalAlpha = 0.15 + 0.3 * Math.abs(Math.sin(t * (0.3 + rnd(i + 200)) + i));
+      ctx.fillStyle = '#EEF3F8';
+      ctx.fillRect(rnd(i) * w, rnd(i + 99) * h * 0.75, 1.3, 1.3);
+    }
+    ctx.globalAlpha = 1;
+    const top = 62, bh = s.sm('bh', s.screen === 'profile' ? 0.3 : s.screen === 'match' ? 0.36 : 0.42) * h;
+    const place = (p, dx = 0, dy = 0) => [w * 0.1 + p[0] * w * 0.8 + dx, top + p[1] * bh + dy];
+    const inMatch = s.screen === 'match';
+    const count = inMatch ? Math.max(s.strength, 7) : s.strength;
+    const mine = MINE.map(p => place(p));
+
+    if (inMatch) {
+      const off = s.sm('off', [0.55, 0.3, 0.12, 0][s.pitch], 0.05) * w;
+      const theirs = THEIRS.map(p => place(p, off, -off * 0.25));
+      sky(ctx, theirs, THEIRS.length, '#FF8A6B', t + 4, 0.1, 'rgba(255,138,107,');
+      if (off < 3) SHARED.forEach(i => {
+        const [x, y] = mine[i], r = 9 + 3 * Math.sin(t * 2.4 + i);
+        ctx.strokeStyle = '#FFF1C9'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+      });
+    }
+    const n = sky(ctx, mine, count, '#FFF1C9', t, s.screen === 'call' ? level : 0.1, 'rgba(255,241,201,');
+
+    if (s.screen === 'call' && n > 0) {
+      const [x, y] = mine[n - 1], r = (t * 34) % 54;
+      ctx.strokeStyle = '#FFF1C9'; ctx.globalAlpha = (1 - r / 54) * Math.min(1, level * 2.5); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    if (s.screen === 'profile' || s.screen === 'call') {
+      ctx.font = '400 11.5px Outfit, sans-serif'; ctx.fillStyle = 'rgba(238,243,248,.8)';
+      for (let i = s.screen === 'call' ? Math.max(0, n - 1) : 0; i < n; i++) {
+        const [x, y] = mine[i], right = x > w * 0.62;
+        ctx.textAlign = right ? 'right' : 'left';
+        ctx.fillText(LABEL[i], x + (right ? -9 : 9), y - 9);
+      }
+    }
+  };
+</script>
+<script src="../shared.js"></script>
+</body>
+</html>

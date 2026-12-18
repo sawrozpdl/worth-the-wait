@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bloom — Worth the Wait</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared.css">
+<style>
+  :root {
+    --bg: #FFF6E0; --desk: #1D1B3A;
+    --fg: #1D1B3A; --muted: #5E5B80; --line: #1D1B3A; --chip: rgba(29,27,58,.12);
+    --accent: #FF6FA5;
+    --btn-bg: #1D1B3A; --btn-fg: #FFF6E0; --radius: 18px;
+    --display: 'Bagel Fat One', 'Arial Rounded MT Bold', sans-serif; --body: 'Nunito', system-ui, sans-serif;
+  }
+  .screen { justify-content: flex-end; }
+  h1 { font-size: 50px; line-height: .95; }
+  h2 { font-size: 32px; line-height: 1.02; }
+  p, li { font-weight: 500; }
+  .caption { font-size: 28px; line-height: 1.08; }
+  button.primary, button.ghost { font-weight: 800; border-width: 2.5px; box-shadow: 0 4px 0 #1D1B3A; }
+  button.primary { box-shadow: 0 4px 0 #FF6FA5; }
+  button.primary:active, button.ghost:active { transform: translateY(3px); box-shadow: 0 1px 0 #1D1B3A; }
+  button.ghost { background: #fff; }
+  .learned li { border-left: 0; padding: 9px 14px; background: #fff; border: 2.5px solid #1D1B3A; border-radius: 14px; }
+  .photo { border: 2.5px solid #1D1B3A; font-weight: 800; }
+  .photo.you { background: #53C27A; } .photo.them { background: #9B7BEA; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  window.WTW_COPY = { profileTitle: 'Look how much you grew', start: 'Start talking' };
+
+  // A plant grows a little with everything the AI learns. A match is two plants growing around each other.
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+
+  function plant(ctx, bx, by, maxH, strength, t, lv, col, dir, twist) {
+    const H = maxH * (0.1 + 0.9 * strength / 10);
+    const sway = 0.05 * Math.sin(t * 1.1 + dir) + 0.06 * lv * Math.sin(t * 6);
+    const at = (p) => [bx + dir * twist * Math.sin(p * Math.PI * 3) * (0.3 + p) + sway * H * p * p, by - H * p];
+    ctx.strokeStyle = col.stem; ctx.lineWidth = 7; ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i++) { const [x, y] = at(i / 40); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+    for (let k = 0; k < 8; k++) {
+      const sc = clamp(strength - (k + 0.5));
+      if (!sc) continue;
+      const [x, y] = at(0.14 + 0.1 * k), side = (k % 2 ? 1 : -1) * dir, L = 36 * sc;
+      ctx.save(); ctx.translate(x, y); ctx.scale(side, 1);
+      ctx.rotate(-0.55 + 0.3 * lv * Math.sin(t * 8 + k) + 0.06 * Math.sin(t * 1.5 + k));
+      ctx.fillStyle = k % 2 ? col.leaf : col.leaf2;
+      ctx.beginPath(); ctx.ellipse(L / 2 + 2, 0, L / 2, L / 4.2, 0, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+    const [tx, ty] = at(1), fs = clamp(strength - 7.5);
+    if (fs) {
+      ctx.fillStyle = col.petal;
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * Math.PI * 2 + t * 0.3;
+        ctx.beginPath(); ctx.arc(tx + Math.cos(a) * 15 * fs, ty + Math.sin(a) * 15 * fs, 11 * fs, 0, 7); ctx.fill();
+      }
+      ctx.fillStyle = '#FFF6E0'; ctx.beginPath(); ctx.arc(tx, ty, 8 * fs, 0, 7); ctx.fill();
+    } else {
+      ctx.fillStyle = col.petal; ctx.beginPath(); ctx.ellipse(tx, ty - 4, 7, 10, 0, 0, 7); ctx.fill();
+    }
+  }
+
+  const GREEN = { stem: '#0F6B3A', leaf: '#1F8A4C', leaf2: '#53C27A', petal: '#FF6FA5' };
+  const VIOLET = { stem: '#4B2BB0', leaf: '#6B3FD4', leaf2: '#9B7BEA', petal: '#FFFFFF' };
+
+  window.WTW_DRAW = (ctx, s) => {
+    const { w, h, t } = s;
+    const zone = s.sm('zone', s.screen === 'profile' ? 0.29 : s.screen === 'arrive' ? 0.5 : 0.54, 0.1) * h;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, zone); ctx.clip();
+    ctx.fillStyle = '#FFD23F'; ctx.fillRect(0, 0, w, zone);
+    ctx.fillStyle = '#FFF6E0'; ctx.beginPath(); ctx.arc(w * 0.8, 96, 30, 0, 7); ctx.fill();
+    ctx.fillStyle = '#1F8A4C'; ctx.beginPath(); ctx.ellipse(w / 2, zone + w * 0.34, w * 0.85, w * 0.4, 0, 0, 7); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = '#1D1B3A'; ctx.fillRect(0, zone - 1.5, w, 3);
+
+    const by = zone - w * 0.05, maxH = by - 78;
+    const lv = s.screen === 'call' ? s.level : 0.05;
+    if (s.screen === 'match') {
+      const mix = s.sm('mix', s.pitch / 3, 0.05), gap = w * 0.24 * (1 - mix), st = Math.max(s.strength, 6 + 3 * mix);
+      plant(ctx, w / 2 + gap, by, maxH, st, t + 2, lv, VIOLET, -1, 20 * mix);
+      plant(ctx, w / 2 - gap, by, maxH, st, t, lv, GREEN, 1, 20 * mix);
+    } else {
+      plant(ctx, w / 2, by, maxH, s.strength, t, lv, GREEN, 1, 0);
+    }
+  };
+</script>
+<script src="../shared.js"></script>
+</body>
+</html>

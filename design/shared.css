@@ -1,0 +1,81 @@
+/* Structure shared by the four directions. Colour, type and layout come from each page. */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--desk);
+  color: var(--fg);
+  font-family: var(--body);
+  display: grid;
+  place-items: center;
+  -webkit-font-smoothing: antialiased;
+}
+.phone {
+  position: relative;
+  width: min(100vw, 420px);
+  height: 100dvh;
+  max-height: 860px;
+  background: var(--bg);
+  overflow: hidden;
+}
+@media (min-width: 480px) {
+  .phone { height: min(860px, 96dvh); border-radius: 36px; }
+}
+#viz { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.proto {
+  position: absolute; top: 12px; left: 0; right: 0; z-index: 3;
+  display: flex; justify-content: center; gap: 2px;
+}
+.proto a, .proto button {
+  font: 500 12px/1 var(--body);
+  color: var(--fg); opacity: .55;
+  background: none; border: 0; padding: 8px 9px; border-radius: 99px;
+  text-decoration: none; cursor: pointer;
+}
+.proto a { text-decoration: underline; text-underline-offset: 3px; }
+.proto button[aria-current="true"] { opacity: 1; background: var(--chip); }
+
+.screen {
+  position: absolute; inset: 0; z-index: 2;
+  display: none; flex-direction: column; gap: 14px;
+  padding: 64px 28px 30px;
+  overflow-y: auto;
+}
+.screen.on { display: flex; }
+.st { display: none; flex-direction: column; gap: 14px; }
+.st.on { display: flex; }
+
+h1, h2 { font-family: var(--display); font-weight: var(--display-weight, 400); text-wrap: balance; }
+h1 { font-size: 46px; line-height: 1.02; }
+h2 { font-size: 29px; line-height: 1.12; }
+p, li { font-size: 17px; line-height: 1.5; max-width: 34ch; }
+.fine { font-size: 13px; line-height: 1.45; color: var(--muted); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+button.primary, button.ghost {
+  font: 600 16px/1 var(--body);
+  padding: 17px 24px; border-radius: var(--radius);
+  cursor: pointer; border: 1.5px solid var(--btn-bg);
+}
+button.primary { background: var(--btn-bg); color: var(--btn-fg); }
+button.ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+:focus-visible { outline: 2px solid var(--focus, var(--fg)); outline-offset: 3px; }
+
+.timer { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.caption { font-family: var(--display); font-size: 27px; line-height: 1.2; min-height: 2.4em; max-width: 20ch; }
+
+.strength { display: flex; align-items: baseline; gap: 10px; }
+.strength .num { font-family: var(--display); font-size: 56px; line-height: 1; font-weight: var(--display-weight, 400); }
+.strength span { font-size: 15px; color: var(--muted); }
+.learned { list-style: none; padding: 0; display: grid; gap: 8px; }
+.learned li { font-size: 15.5px; line-height: 1.4; padding-left: 16px; border-left: 2px solid var(--line); }
+.status { font-size: 15px; color: var(--muted); }
+.preview { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.preview input { width: 100%; accent-color: var(--accent); }
+
+.photos { display: flex; gap: 14px; }
+.photo {
+  width: 92px; height: 92px; border-radius: 50%;
+  display: grid; place-items: center;
+  font: 600 15px var(--body);
+}

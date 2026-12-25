@@ -1,9 +1,11 @@
 import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { cfg } from '../../../server/config.mjs';
-import { getUser, deleteUser, validUid, userExists, hasPhoto, blockedReason } from '../../../server/store.mjs';
+import { getUser, deleteUser, validUid, userExists, hasPhoto, blockedReason, callSeconds } from '../../../server/store.mjs';
+import { regionClosed } from '../../../server/region.mjs';
+import { dropReportsBy } from '../../../server/reports.mjs';
 import { retryIfDue } from '../../../server/writeup.mjs';
-import { currentIntro, viewFor, withdraw, debriefDue } from '../../../server/intros.mjs';
+import { currentIntro, viewFor, withdraw, debriefDue, isBusy } from '../../../server/intros.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +26,11 @@ async function identify() {
 
 export async function GET() {
   const c = cfg();
+  const head = await headers();
+  const known = (await cookies()).get('wtw_uid')?.value || '';
+  if (!(userExists(known) && getUser(known).consentAt) && regionClosed((name: string) => head.get(name))) {
+    return NextResponse.json({ invited: false, closedRegion: true, simulated: c.fake });
+  }
   const uid = await identify();
   if (!uid) return NextResponse.json({ invited: false, simulated: c.fake });
   retryIfDue(uid);
@@ -41,6 +48,7 @@ export async function GET() {
     ready: user.ready && photo,
     needsPhoto: user.ready && !photo,
     photo,
+    photoLocked: photo && isBusy(uid),
     friendMode: !!user.profile?.flags?.friend_mode,
     missing: user.missing,
     recap: user.profile?.recap || [],
@@ -49,7 +57,7 @@ export async function GET() {
     lastRefused: last?.status === 'refused',
     canCall: !blocked,
     blockedReason: blocked,
-    maxCallSeconds: c.maxCallSeconds,
+    maxCallSeconds: callSeconds(user),
     intro: intro ? viewFor(intro, uid) : null,
     debriefDue: !!debriefDue(uid),
   });
@@ -58,7 +66,7 @@ export async function GET() {
 export async function DELETE() {
   const jar = await cookies();
   const uid = jar.get('wtw_uid')?.value || '';
-  if (validUid(uid)) { withdraw(uid); deleteUser(uid); }
+  if (validUid(uid)) { withdraw(uid); dropReportsBy(uid); deleteUser(uid); }
   jar.delete('wtw_uid');
   return NextResponse.json({ deleted: true });
 }

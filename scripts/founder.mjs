@@ -1,14 +1,17 @@
 // The founder's tools for the hand-run test. Run `npm run founder` for the list of commands.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
 
 for (const line of fs.existsSync('.env.local') ? fs.readFileSync('.env.local', 'utf8').split('\n') : []) {
   const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);
   if (m && !(m[1] in process.env)) process.env[m[1]] = m[2];
 }
 const { cfg } = await import('../server/config.mjs');
-const { getUser, saveUser, listUsers, hasPhoto } = await import('../server/store.mjs');
+const { getUser, saveUser, listUsers, hasPhoto, photoPath, photoChecked } = await import('../server/store.mjs');
 const I = await import('../server/intros.mjs');
+const { listReports, saveReport } = await import('../server/reports.mjs');
+const { stats } = await import('../server/stats.mjs');
 const { score } = await import('../server/extract.mjs');
 const { writeUp } = await import('../server/writeup.mjs');
 const { propose, pool, leaks } = await import('../server/matchmaker.mjs');
@@ -29,15 +32,19 @@ function findIntro(key) {
   if (hits.length !== 1) die(hits.length ? `"${key}" matches ${hits.length} introductions.` : `No introduction matches "${key}".`);
   return hits[0];
 }
+const photoUnseen = (u) => hasPhoto(u.uid) && !photoChecked(u);
 const problems = (i) => (i.status !== 'proposed' ? [] : [i.a, i.b].flatMap((uid) => {
   const about = getUser(I.otherOf(i, uid));
-  return leaks(i.pitch[uid] || '', about).map((what) => `what ${who(getUser(uid))} would read gives away ${what}`);
+  return [
+    ...leaks(i.pitch[uid] || '', about).map((what) => `what ${who(getUser(uid))} would read gives away ${what}`),
+    ...(photoUnseen(about) ? [`you haven't looked at ${who(about)}'s photo yet (founder photo ${about.uid.slice(0, 8)})`] : []),
+  ];
 }));
 function describe(i) {
   const a = getUser(i.a), bb = getUser(i.b);
   const at = (uid) => (i.status === 'proposed' ? '' : ` (${I.phaseFor(i, uid)})`);
   console.log(`\n${i.id}  ${i.status}  score ${i.score}  ${who(a)}${at(i.a)}  +  ${who(bb)}${at(i.b)}`);
-  for (const w of problems(i)) console.log(`  CANNOT BE SENT: ${w}`);
+  for (const w of problems(i)) console.log(`  NOT READY TO SEND: ${w}`);
   if (i.call) console.log(`  call: ${i.call.at}  ${i.call.url}`);
   return [a, bb];
 }
@@ -58,11 +65,55 @@ const commands = {
       strength: u.strength, calls: u.sessions.length, minutes: Math.round(u.voiceSeconds / 60), photo: hasPhoto(u.uid),
       ready: u.ready && hasPhoto(u.uid), credits: u.credits,
       note: [u.profile?.flags?.possible_minor && 'MAYBE UNDER 18', u.profile?.flags?.friend_mode && 'wants friends',
-        u.sessions.some((s) => s.status === 'failed') && 'write-up failed', u.sessions.at(-1)?.status === 'refused' && 'refused transcription',
+        photoUnseen(u) && 'photo not looked at', u.sessions.some((s) => s.status === 'failed') && 'write-up failed', u.sessions.at(-1)?.status === 'refused' && 'refused transcription',
       ].filter(Boolean).join(', '),
     }));
     console.table(rows);
     console.log(`${rows.length} people, ${pool().length} available to introduce right now.`);
+  },
+  photo() {
+    const u = findUser(args[0]);
+    if (!hasPhoto(u.uid)) die(`${who(u)} has not added a photo.`);
+    u.photoSeenAt = new Date().toISOString();
+    saveUser(u);
+    console.log(`${photoPath(u.uid)}\nIf it isn't a decent photo of one adult, run \`founder reject-photo ${u.uid.slice(0, 8)}\`.`);
+    if (process.platform === 'darwin' && process.stdout.isTTY) spawn('open', [photoPath(u.uid)], { stdio: 'ignore', detached: true }).unref();
+  },
+  'reject-photo'() {
+    const u = findUser(args[0]);
+    if (!hasPhoto(u.uid)) die(`${who(u)} has not added a photo.`);
+    fs.rmSync(photoPath(u.uid));
+    Object.assign(u, { photoAt: null, photoSeenAt: null });
+    saveUser(u);
+    console.log(`Removed. ${who(u)} will be asked for a photo again. Tell them why.`);
+  },
+  reports() {
+    const open = listReports().filter((r) => !r.closedAt);
+    if (!open.length) return console.log('No open reports.');
+    const name = (uid) => { const u = listUsers().find((x) => x.uid === uid); return u ? who(u) : 'someone who has left'; };
+    for (const r of open) console.log(`\n${r.id}  ${r.at}  from ${name(r.uid)}${r.about ? `, during the introduction ${r.intro} with ${name(r.about)}` : ''}\n  ${r.text.replace(/\s+/g, ' ')}`);
+    console.log('\n`founder end <introduction>` stops an introduction at once. `founder handled <report>` closes a report.');
+  },
+  handled() {
+    const hits = listReports().filter((r) => args[0] && r.id.startsWith(args[0]));
+    if (hits.length !== 1) die('Say which report, by its id from `founder reports`.');
+    saveReport({ ...hits[0], closedAt: new Date().toISOString() });
+    console.log('Closed.');
+  },
+  end() {
+    const i = findIntro(args[0]);
+    if (i.status !== 'pitched') die('Only an introduction in progress can be ended.');
+    I.end(i);
+    console.log('Ended for both people. Neither can see the other any more, and no credit was returned.');
+  },
+  stats() {
+    const real = listUsers().map((u) => ({ ...u, sessions: cfg().fake ? u.sessions : u.sessions.filter((s) => !s.simulated) }));
+    console.log(cfg().fake ? 'Simulation is on: these numbers include simulated calls.\n' : '');
+    for (const r of stats(real, I.listIntros())) {
+      const verdict = r.whole ? (r.below ? 'BELOW THE LINE' : 'ok') : 'nothing to count yet';
+      console.log(`${r.what.padEnd(30)} ${r.whole ? `${r.share}%  (${r.part} of ${r.whole})` : '-'}`.padEnd(54) + `at least ${r.least}%  ${verdict}`);
+    }
+    console.log('\nA first call counts as finished at five minutes. People who deleted their data are not counted in the first two lines.\nWith fewer than about 20 in a row, one person can swing it: read it as a hint, not a verdict.');
   },
   async retry() {
     const failed = (args[0] ? [findUser(args[0])] : listUsers()).filter((u) => u.sessions.some((s) => s.status === 'failed'));
@@ -109,7 +160,7 @@ const commands = {
     if (i.status !== 'proposed') die('That introduction has already been sent or cancelled.');
     for (const uid of [i.a, i.b]) if (I.isBusy(uid)) die(`${who(getUser(uid))} already has an introduction in progress.`);
     const wrong = problems(i);
-    if (wrong.length) die(`Not sent: ${wrong.join('; ')}. Drop it and run \`founder propose\` again.`);
+    if (wrong.length) die(`Not sent: ${wrong.join('; ')}`);
     i.status = 'pitched';
     i.pitchedAt = new Date().toISOString();
     I.saveIntro(i);
@@ -154,6 +205,8 @@ if (!commands[cmd]) {
 
   invite <note>                  create a person and print their private invite link
   people                         everyone, with profile strength and readiness
+  photo <who>                    look at someone's photo (needed before their introduction is sent)
+  reject-photo <who>             remove a photo that won't do; they are asked for another
   retry [who]                    write up calls whose write-up failed
   adult <who>                    clear the "maybe under 18" flag once you know they are an adult
   propose                        ask the model for the best pairs among people who are ready
@@ -163,7 +216,13 @@ if (!commands[cmd]) {
   drop <id>                      discard a proposal that has not been sent
   credit <who>                   record a $3 payment (two introductions)
   schedule <id> <link> <time>    set the audio call for a pair who have both paid
-  cancel <id>                    stop an introduction and return credits`);
+  cancel <id>                    stop an introduction and return credits (also when a call didn't happen)
+  end <id>                       stop an introduction at once, no credits returned
+  reports                        problems people have reported
+  handled <report>               close a report
+  stats                          the five numbers that decide whether the test goes on`);
   process.exit(cmd ? 1 : 0);
 }
 await commands[cmd]();
+const waiting = listReports().filter((r) => !r.closedAt).length;
+if (waiting && !['reports', 'handled'].includes(cmd)) console.log(`\n${waiting} open report${waiting > 1 ? 's' : ''}. Read ${waiting > 1 ? 'them' : 'it'} with \`founder reports\`.`);

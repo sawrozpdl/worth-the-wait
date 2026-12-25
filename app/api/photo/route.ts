@@ -1,8 +1,8 @@
 import { cookies } from 'next/headers';
 import fs from 'node:fs';
 import { cfg } from '../../../server/config.mjs';
-import { getUser, saveUser, validUid, userExists, hasPhoto, photoPath, savePhoto } from '../../../server/store.mjs';
-import { getIntro, maysee, otherOf } from '../../../server/intros.mjs';
+import { getUser, saveUser, validUid, userExists, hasPhoto, photoPath, savePhoto, photoChecked } from '../../../server/store.mjs';
+import { getIntro, maysee, otherOf, isBusy } from '../../../server/intros.mjs';
 
 export const dynamic = 'force-dynamic';
 const MAX = 2 * 1024 * 1024;
@@ -24,6 +24,7 @@ export async function GET(req: Request) {
     const intro = getIntro(introId);
     if (!intro || !maysee(intro, uid)) return no(404);
     whose = otherOf(intro, uid);
+    if (!photoChecked(getUser(whose))) return no(404);
   }
   if (!hasPhoto(whose)) return no(404);
   return new Response(new Uint8Array(fs.readFileSync(photoPath(whose)!)), {
@@ -34,6 +35,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const uid = await me();
   if (!uid) return no(401);
+  if (!getUser(uid).consentAt) return no(403); // nothing is stored about anyone who has not agreed
+  if (hasPhoto(uid) && isBusy(uid)) return no(409); // the founder approved the introduction with the photo that is there
   if (Number(req.headers.get('content-length') || 0) > MAX) return no(413);
   const buf = Buffer.from(await req.arrayBuffer());
   const jpeg = buf.length > 1000 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;

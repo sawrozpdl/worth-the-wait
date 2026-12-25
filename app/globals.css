@@ -17,7 +17,8 @@ body {
   background: radial-gradient(120% 70% at 50% 0%, #34142A 0%, #1E0E18 60%);
 }
 @media (min-width: 480px) { .phone { height: min(860px, 96dvh); border-radius: 36px; } }
-.orb { position: absolute; inset: 0; width: 100%; height: 100%; }
+.orb { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .6s; }
+.crowded .orb { opacity: .22; }
 
 .screen {
   position: absolute; inset: 0; z-index: 2;
@@ -29,6 +30,8 @@ h1 { font-size: 46px; line-height: 1.02; }
 h2 { font-size: 29px; line-height: 1.12; }
 p, li { font-size: 17px; line-height: 1.5; max-width: 34ch; }
 .fine { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.fine a { color: inherit; text-underline-offset: 3px; }
+.fine.link { overflow-wrap: anywhere; user-select: all; }
 .fine button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
@@ -65,3 +68,19 @@ a.primary {
   width: 148px; height: 148px; border-radius: 50%; object-fit: cover;
   border: 2px solid var(--fg); box-shadow: 0 0 0 8px rgba(242, 165, 65, .18);
 }
+
+label { font-size: 15px; line-height: 1.5; color: var(--muted); max-width: 34ch; }
+textarea {
+  font: 400 16px/1.5 var(--body); color: var(--fg); background: rgba(249, 234, 219, .06);
+  border: 1.5px solid var(--line); border-radius: 18px; padding: 14px 16px; width: 100%; resize: vertical;
+}
+
+/* Privacy, terms, staying safe: plain reading pages. */
+.doc { width: min(100vw, 620px); min-height: 100dvh; padding: 40px 28px 64px; align-self: start; background: var(--bg); }
+.doc > * + * { margin-top: 14px; }
+.doc h1 { font-size: 38px; }
+.doc h2 { font-size: 22px; margin-top: 34px; }
+.doc p, .doc li { font-size: 16px; line-height: 1.55; max-width: 60ch; }
+.doc .fine { font-size: 14px; }
+.doc ul { padding-left: 20px; display: grid; gap: 8px; }
+.doc a { color: inherit; text-underline-offset: 3px; }

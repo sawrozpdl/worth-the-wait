@@ -54,9 +54,14 @@ server/intros.mjs       introductions: phases, privacy gate, credits, cancel, de
 server/matchmaker.mjs   proposes pairs, then writes both pitches (without names or private facts)
 app/page.tsx            the whole client: one state machine over the screens
 app/Orb.tsx             the Ember orb (one orb = you; two = an introduction)
+server/region.mjs       closes the app to new people in the EU, EEA and UK (needs COUNTRY_HEADER)
+server/reports.mjs      problems people report
+server/stats.mjs        the five kill criteria
+app/(info)              privacy, terms, staying safe; keep them true to what the code does
 app/api/me              who am I + everything the client needs to render
 app/api/photo           upload own photo; fetch own or (after reveal) the other's
 app/api/intro           answer a pitch, answer the reveal, dismiss
+app/api/report          report a problem
 app/i/[token]           invite link: signs the browser in as an invited person
 lib/voice.ts            mic capture, WebSocket, playback, level meter
 public/capture-worklet.js   resamples the mic to 16 kHz PCM

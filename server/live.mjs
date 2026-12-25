@@ -5,9 +5,10 @@ import crypto from 'node:crypto';
 import { WebSocket } from 'ws';
 import { GoogleAuth } from 'google-auth-library';
 import { cfg } from './config.mjs';
-import { getUser, saveUser, validUid, userExists, blockedReason, bumpUsage } from './store.mjs';
+import { getUser, saveUser, validUid, userExists, blockedReason, bumpUsage, callSeconds } from './store.mjs';
 import { debriefDue } from './intros.mjs';
 import { systemPrompt, CUE_GREET, CUE_WIND_DOWN } from './persona.mjs';
+import { regionClosed } from './region.mjs';
 import { writeUp } from './writeup.mjs';
 
 const IN_MIME = 'audio/pcm;rate=16000'; // what the browser sends: 16 kHz signed 16-bit mono
@@ -123,6 +124,7 @@ export async function handleLive(ws, req) {
 
   const user = getUser(uid);
   const agreed = new URL(req.url, 'http://x').searchParams.get('consent') === '1';
+  if (!user.consentAt && regionClosed((name) => req.headers[name])) return refuse('region');
   if (!user.consentAt && !agreed) return refuse('consent');
   const blocked = blockedReason(user);
   if (blocked) return refuse(blocked);
@@ -130,12 +132,13 @@ export async function handleLive(ws, req) {
 
   if (!user.consentAt) { user.consentAt = new Date().toISOString(); saveUser(user); }
 
+  const limit = callSeconds(user);
   active++;
   const s = {
     id: crypto.randomUUID(), startedAt: null, turns: [], cur: null, usage: null,
     lastVoice: Date.now(), bytes: 0, ready: false, ended: false, wound: false, tick: null,
   };
-  const maxBytes = c.maxCallSeconds * 32000 * 1.25; // 16 kHz * 2 bytes, with slack
+  const maxBytes = limit * 32000 * 1.25; // 16 kHz * 2 bytes, with slack
   let up = null;
   const debrief = debriefDue(uid);
 
@@ -180,13 +183,13 @@ export async function handleLive(ws, req) {
       s.startedAt = Date.now();
       s.lastVoice = Date.now();
       bumpUsage(uid);
-      send({ type: 'ready', maxSeconds: c.maxCallSeconds, simulated: c.fake });
+      send({ type: 'ready', maxSeconds: limit, simulated: c.fake });
       up.cue(CUE_GREET);
       s.tick = setInterval(() => {
         const elapsed = (Date.now() - s.startedAt) / 1000;
-        if (elapsed >= c.maxCallSeconds) return end('time');
+        if (elapsed >= limit) return end('time');
         if (!c.fake && Date.now() - s.lastVoice > c.idleSeconds * 1000) return end('idle');
-        if (!s.wound && elapsed >= c.maxCallSeconds - 60) { s.wound = true; up.cue(CUE_WIND_DOWN); send({ type: 'winding' }); }
+        if (!s.wound && elapsed >= limit - 60) { s.wound = true; up.cue(CUE_WIND_DOWN); send({ type: 'winding' }); }
       }, 1000);
     },
     audio: (pcm) => ws.readyState === 1 && ws.send(pcm, { binary: true }),
@@ -218,7 +221,7 @@ export async function handleLive(ws, req) {
   ws.on('error', () => end('disconnect'));
 
   try {
-    up = c.fake ? dialFake(on) : await dialVertex(c, systemPrompt(user, c.maxCallSeconds, { debrief: !!debrief }), on);
+    up = c.fake ? dialFake(on) : await dialVertex(c, systemPrompt(user, limit, { debrief: !!debrief }), on);
     if (s.ended) up.close();
   } catch (err) {
     console.error(`[call ${s.id.slice(0, 8)}] could not connect: ${err.message}`);

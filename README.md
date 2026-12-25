@@ -34,10 +34,13 @@ npm run founder invite "ana from the discord"   # prints a private link to send 
 npm run founder people                           # who has talked, how strong their profile is
 npm run founder propose                          # the model suggests pairs, with reasons
 npm run founder show <id>                        # read both pitches before anyone sees them
+npm run founder photo <who>                      # look at each photo; approve needs this
 npm run founder approve <id>                     # both people now see their pitch (48 hours)
 npm run founder credit <who>                     # they paid $3: two introductions
 npm run founder schedule <id> <https link> <time>  # the ten-minute audio call
 npm run founder cancel <id>                      # stop it and return credits
+npm run founder reports                          # problems people have reported
+npm run founder stats                            # the five numbers that decide the test
 npm run founder retry                            # write up calls whose write-up failed
 ```
 

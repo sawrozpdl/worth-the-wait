@@ -92,7 +92,7 @@ export function pool() {
   return listUsers().filter((u) => u.ready && u.profile && hasPhoto(u.uid) && !u.profile.flags.friend_mode && !isBusy(u.uid));
 }
 
-const kinds = (value) => {
+export const kinds = (value) => {
   const v = String(value || '').toLowerCase();
   const out = [];
   if (/\b(wom[ae]n|females?|girls?|lady|ladies)\b/.test(v)) out.push('woman');

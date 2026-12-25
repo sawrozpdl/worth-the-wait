@@ -13,6 +13,7 @@ export function cfg() {
     // Simulated unless a project is set AND FAKE_VOICE is explicitly 0. Real calls cost money.
     fake: !(project && e.FAKE_VOICE === '0'),
     maxCallSeconds: n('MAX_CALL_SECONDS', 540),
+    followUpSeconds: n('FOLLOWUP_CALL_SECONDS', 300),
     dailyPerUser: n('DAILY_CALLS_PER_USER', 3),
     dailyTotal: n('DAILY_CALLS_TOTAL', 6),
     userBudgetSeconds: n('USER_VOICE_BUDGET_SECONDS', 45 * 60),
@@ -20,6 +21,10 @@ export function cfg() {
     maxConcurrent: n('MAX_CONCURRENT_CALLS', 1),
     // With INVITE_ONLY=1 only people created by `npm run founder invite` can use the app.
     inviteOnly: e.INVITE_ONLY === '1',
+    // The header the host puts the visitor's country in. Empty means no region check (local use).
+    countryHeader: (e.COUNTRY_HEADER || '').toLowerCase(),
+    contactEmail: e.CONTACT_EMAIL || '',
+    policyFinal: e.POLICY_FINAL === '1',
     paymentLink: /^https:\/\//.test(e.PAYMENT_LINK || '') ? e.PAYMENT_LINK : '',
     baseUrl: e.BASE_URL || 'http://127.0.0.1:3000',
   };

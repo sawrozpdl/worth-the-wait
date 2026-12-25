@@ -44,6 +44,8 @@ export const findByInvite = (token) =>
 // to anyone else until both people in an introduction have agreed to reveal.
 export const photoPath = (uid) => (validUid(uid) ? path.join(PHOTOS, uid + '.jpg') : null);
 export const hasPhoto = (uid) => validUid(uid) && fs.existsSync(photoPath(uid));
+/** Has the founder looked at the photo that is there now? Nobody else sees it before that. */
+export const photoChecked = (user) => hasPhoto(user.uid) && !!user.photoSeenAt && user.photoSeenAt >= (user.photoAt || '');
 export function savePhoto(uid, buf) {
   fs.mkdirSync(PHOTOS, { recursive: true });
   fs.writeFileSync(photoPath(uid), buf);
@@ -70,6 +72,12 @@ export function bumpUsage(uid) {
   day.total += 1;
   day.users[uid] = (day.users[uid] || 0) + 1;
   writeJson(USAGE, { [d]: day }); // only today is kept
+}
+
+/** How long this person's next call may run. Once they are ready for matching, calls are short catch-ups. */
+export function callSeconds(user) {
+  const c = cfg();
+  return user.ready ? Math.min(c.followUpSeconds, c.maxCallSeconds) : c.maxCallSeconds;
 }
 
 /** Why this person cannot start a call right now, or null if they can. */

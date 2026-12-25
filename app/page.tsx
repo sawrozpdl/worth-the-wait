@@ -2,17 +2,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Orb from './Orb';
 import { startCall, type Call } from '../lib/voice';
+import { inApp } from '../lib/webview';
 
 type Intro = {
   id: string; phase: string; pitch?: string; decideBy?: string; payLink?: string;
   callAt?: string; callUrl?: string; name?: string;
 };
 type Me = {
-  invited: boolean; simulated: boolean; hasConsent: boolean; calls: number; strength: number; ready: boolean;
-  needsPhoto: boolean; photo: boolean; missing: string[]; recap: string[]; processing: boolean; lastFailed: boolean;
+  invited: boolean; closedRegion?: boolean; simulated: boolean; hasConsent: boolean; calls: number; strength: number; ready: boolean;
+  needsPhoto: boolean; photo: boolean; photoLocked: boolean; missing: string[]; recap: string[]; processing: boolean; lastFailed: boolean;
   lastRefused: boolean; friendMode: boolean;  canCall: boolean; blockedReason: string | null; maxCallSeconds: number; intro: Intro | null; debriefDue: boolean;
 };
-type View = 'loading' | 'closed' | 'arrive' | 'consent' | 'call' | 'after' | 'profile' | 'intro';
+type View = 'loading' | 'closed' | 'arrive' | 'consent' | 'call' | 'after' | 'profile' | 'intro' | 'browser' | 'report';
 
 const PROBLEMS: Record<string, string> = {
   microphone: 'The microphone is blocked. Allow it in your browser settings, then start again.',
@@ -22,6 +23,7 @@ const PROBLEMS: Record<string, string> = {
   budget: "You've used all your call time for now. We'll be in touch when there's someone to meet.",
   adults: 'This service is only for adults, and something you said made me unsure. If I got that wrong, tell the person who invited you.',
   processing: "I'm still writing up your last call. Give me a moment.",
+  region: "We're not open where you are yet.",
   dropped: 'The call dropped. What you said before that was kept.',
   idle: "I couldn't hear anything for a while, so I ended the call.",
   photo: "I couldn't read that photo. Try a different one.",
@@ -30,7 +32,7 @@ const PROBLEMS: Record<string, string> = {
 // How far apart the two orbs sit at each step of an introduction.
 const APART: Record<string, number> = {
   pitch: 1, waiting: 0.85, pay: 0.7, waiting_pay: 0.7, scheduling: 0.6, call: 0.45,
-  reveal_ask: 0.3, reveal_wait: 0.3, revealed: 0, passed: 1, unrevealed: 1, cancelled: 1,
+  reveal_ask: 0.3, reveal_wait: 0.3, revealed: 0, passed: 1, unrevealed: 1, cancelled: 1, closed: 1,
 };
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString(undefined, {
@@ -56,6 +58,10 @@ export default function Home() {
   const [elapsed, setElapsed] = useState(0);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState('');       // what to open in a real browser
+  const [copied, setCopied] = useState(false);
+  const [words, setWords] = useState('');     // a problem being reported
+  const [thanks, setThanks] = useState(false);
   const call = useRef<Call | null>(null);
   const freshTurn = useRef(true);
   const picker = useRef<HTMLInputElement>(null);
@@ -67,7 +73,18 @@ export default function Home() {
     return m;
   }, []);
 
-  useEffect(() => { load().then((m) => setView(home(m))); }, [load]);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    const token = (q.get('i') || '').replace(/[^\w-]/g, '');
+    const cramped = inApp(navigator.userAgent) && !q.has('here');
+    if (token && !cramped) { location.replace(`/i/${token}`); return; } // carried over from another app's browser
+    load().then((m) => {
+      if (cramped && !m.closedRegion && (token || (m.invited && m.calls === 0))) {
+        setLink(token ? `${location.origin}/i/${token}` : location.origin);
+        setView('browser');
+      } else setView(home(m));
+    });
+  }, [load]);
 
   // After a call, wait for the write-up to finish.
   useEffect(() => {
@@ -166,6 +183,28 @@ export default function Home() {
     } catch { setProblem(PROBLEMS.save); } finally { setBusy(false); }
   };
 
+  const send = async () => {
+    setBusy(true); setProblem('');
+    try {
+      const res = await fetch('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: words }) });
+      if (!res.ok) { setProblem(PROBLEMS.save); return; }
+      setWords(''); setThanks(true);
+    } catch { setProblem(PROBLEMS.save); } finally { setBusy(false); }
+  };
+  const openReport = <button onClick={() => { setProblem(''); setThanks(false); setView('report'); }}>Report a problem</button>;
+
+  // Long text on a short phone reaches up over the orb; dim it so the words stay readable.
+  const [crowded, setCrowded] = useState(false);
+  useEffect(() => {
+    const look = () => {
+      const top = document.querySelector('.screen > *'), all = document.querySelector('.phone');
+      if (top && all) setCrowded(top.getBoundingClientRect().top - all.getBoundingClientRect().top < all.clientHeight * 0.28);
+    };
+    look();
+    window.addEventListener('resize', look);
+    return () => window.removeEventListener('resize', look);
+  });
+
   const level = useCallback(() => call.current?.level() ?? 0.08, []);
   const blocked = me && !me.canCall ? PROBLEMS[me.blockedReason || ''] : '';
   const intro = me?.intro || null;
@@ -174,17 +213,52 @@ export default function Home() {
   );
 
   return (
-    <main className="phone">
+    <main className={crowded ? 'phone crowded' : 'phone'}>
       <Orb
         level={level} strength={me?.strength ?? 0}
-        small={view === 'profile' || view === 'consent' || view === 'intro'}
+        small={view === 'profile' || view === 'report' || view === 'consent' || view === 'intro'}
         pair={view === 'intro' && intro ? APART[intro.phase] ?? 1 : undefined}
       />
 
       {view === 'closed' && (
         <section className="screen">
           <h1>Worth the Wait</h1>
-          <p>We&rsquo;re starting with a small group, by invitation. If you were sent a link, open that link on this phone to begin.</p>
+          <p>{me?.closedRegion
+            ? 'We\u2019re not open where you are yet. For now we can\u2019t take people in the European Union, its neighbours in the EEA, or the United Kingdom. Nothing about you has been kept.'
+            : 'We\u2019re starting with a small group, by invitation. If you were sent a link, open that link on this phone to begin.'}</p>
+          <p className="fine"><a href="/privacy">Privacy</a> {'\u00a0'} <a href="/terms">Terms</a></p>
+        </section>
+      )}
+
+      {view === 'browser' && (
+        <section className="screen">
+          <h2>Open this in your own browser</h2>
+          <p>You&rsquo;re inside another app, where the microphone often doesn&rsquo;t work. Copy the link, then paste it into Safari or Chrome.</p>
+          <div className="actions">
+            <button className="primary" onClick={() => navigator.clipboard?.writeText(link).then(() => setCopied(true), () => setCopied(false))}>{copied ? 'Copied' : 'Copy the link'}</button>
+            <button className="ghost" onClick={() => { const u = new URL(link); u.searchParams.set('here', '1'); location.assign(u.toString()); }}>Carry on here</button>
+          </div>
+          <p className="fine link">{link}</p>
+        </section>
+      )}
+
+      {view === 'report' && (
+        <section className="screen">
+          {thanks ? (<>
+            <h2>Thank you for telling me</h2>
+            <p>The person who runs this will read it. Nobody else is told.</p>
+            <div className="actions"><button className="primary" onClick={() => me && setView(home(me))}>Okay</button></div>
+          </>) : (<>
+            <h2>What happened?</h2>
+            <label htmlFor="words">The person who runs this will read what you write. The person you were introduced to isn&rsquo;t told.</label>
+            <textarea id="words" rows={5} maxLength={2000} value={words} onChange={(e) => setWords(e.target.value)} />
+            {problem && <p className="notice" role="status">{problem}</p>}
+            <div className="actions">
+              <button className="primary" onClick={send} disabled={busy || !words.trim()}>{busy ? 'Sending' : 'Send'}</button>
+              <button className="ghost" onClick={() => { setProblem(''); if (me) setView(home(me)); }}>Not now</button>
+            </div>
+            <p className="fine">If you&rsquo;re in danger, call your local emergency number first.</p>
+          </>)}
         </section>
       )}
 
@@ -203,13 +277,15 @@ export default function Home() {
           <h2>Before we start</h2>
           <ul className="consent">
             <li>You&rsquo;ll be talking to an AI, not a person.</li>
-            <li>The call is transcribed to build your profile. The audio itself isn&rsquo;t kept.</li>
+            <li>Your words are written down to build your profile. We don&rsquo;t record or keep the sound.</li>
+            <li>The person who runs this reads what you said, to choose who you meet.</li>
             <li>This is for adults only.</li>
           </ul>
           <div className="actions">
             <button className="primary" onClick={begin}>I&rsquo;m 18 or older, start the call</button>
             <button className="ghost" onClick={() => me && setView(home(me))}>Not now</button>
           </div>
+          <p className="fine">Starting the call means you agree to the <a href="/terms" target="_blank">terms</a>. Here is <a href="/privacy" target="_blank">what happens to what you say</a>.</p>
         </section>
       )}
 
@@ -231,9 +307,9 @@ export default function Home() {
       {view === 'profile' && me && (
         <section className="screen">
           <h2>{me.recap.length ? 'Here\u2019s what I heard' : 'We\u2019ve barely started'}</h2>
-          <p className="strength"><b>{Math.floor(me.strength)}</b> <span>of 10 profile strength</span></p>
+          {me.strength > 0 && <p className="strength"><b>{Math.floor(me.strength)}</b> <span>of 10 profile strength</span></p>}
           {me.recap.length > 0 && <ul className="learned">{me.recap.map((r) => <li key={r}>{r}</li>)}</ul>}
-          <p className="status">
+          {me.blockedReason !== 'adults' && <p className="status">
             {me.ready
               ? 'You\u2019re ready for matching. The more we talk, the better I can choose.'
               : me.needsPhoto
@@ -244,7 +320,7 @@ export default function Home() {
                   ? `Before I can look for someone, I still need to know ${me.missing.slice(0, 2).join(' and ')}.`
                   : me.lastRefused ? 'You said no to being transcribed, so I kept nothing from that call. You can start again if you change your mind.'
                   : me.recap.length ? 'A little more conversation and I can start looking for someone.' : 'That call was too short for me to learn much. Call again when you have a few minutes.'}
-          </p>
+          </p>}
           {(problem || blocked || me.lastFailed) && (
             <p className="notice" role="status">{problem || blocked || 'I couldn\u2019t write up your last call. It\u2019s saved, and I\u2019ll try again.'}</p>
           )}
@@ -255,8 +331,8 @@ export default function Home() {
             {intro && <button className="ghost" onClick={() => setView('intro')}>Your introduction</button>}
           </div>
           <p className="fine">
-            {me.photo && <><button onClick={() => picker.current?.click()} disabled={busy}>Change my photo</button>{' \u00a0 '}</>}
-            <button onClick={forget}>Delete everything I&rsquo;ve told you</button>
+            {me.photo && !me.photoLocked && <><button onClick={() => picker.current?.click()} disabled={busy}>Change my photo</button>{' \u00a0 '}</>}
+            <button onClick={forget}>Delete everything I&rsquo;ve told you</button>{' \u00a0 '}{openReport}{' \u00a0 '}<a href="/privacy" target="_blank">Privacy</a>
           </p>
         </section>
       )}
@@ -301,10 +377,11 @@ export default function Home() {
             <h2>Your call</h2>
             <p>{when(intro.callAt)}, your time. Ten minutes, voices only. Keep your camera off; photos come later, if you both want.</p>
             <div className="actions"><a className="primary" href={intro.callUrl} target="_blank" rel="noopener noreferrer">Join the call</a></div>
+            <p className="fine">Leave out your surname, address and workplace for now. You can hang up at any time, without a reason. <a href="/safety" target="_blank">Staying safe</a></p>
           </>)}
           {intro.phase === 'reveal_ask' && (<>
             <h2>Would you like to see each other?</h2>
-            <p>Photos and first names appear only if you both say yes. If you don&rsquo;t both say yes, neither of you is told what the other chose.</p>
+            <p>Photos and first names appear only if you both say yes. If you don&rsquo;t both say yes, neither of you is told what the other chose. Answer by {when(intro.decideBy)}.</p>
             <div className="actions">
               <button className="primary" onClick={() => act('reveal', 'yes')} disabled={busy}>Yes, reveal</button>
               <button className="ghost" onClick={() => act('reveal', 'no')} disabled={busy}>No thanks</button>
@@ -339,10 +416,16 @@ export default function Home() {
             <p>The call didn&rsquo;t happen. If you paid, it&rsquo;s back as credit for your next introduction.</p>
             <div className="actions"><button className="primary" onClick={() => act('done')} disabled={busy}>Okay</button></div>
           </>)}
+          {intro.phase === 'closed' && (<>
+            <h2>This introduction has ended</h2>
+            <p>There&rsquo;s nothing more you need to do. I&rsquo;ll keep looking.</p>
+            <div className="actions"><button className="primary" onClick={() => act('done')} disabled={busy}>Okay</button></div>
+          </>)}
           {problem && <p className="notice" role="status">{problem}</p>}
-          {!['pitch', 'revealed'].includes(intro.phase) && (
-            <p className="fine"><button onClick={() => setView('profile')}>My profile</button></p>
-          )}
+          <p className="fine">
+            {!['pitch', 'revealed'].includes(intro.phase) && <><button onClick={() => setView('profile')}>My profile</button>{' \u00a0 '}</>}
+            {openReport}
+          </p>
         </section>
       )}
     </main>

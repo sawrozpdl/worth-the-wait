@@ -20,6 +20,7 @@ what exists, what was actually verified, and what is left, in the order it shoul
 | Founder tools: invite, people, propose, show, approve, credit, schedule, cancel, retry, adult | Built. `propose` run with the real model on 7 made-up people |
 | Introduction screens: pitch, waiting, pay, call, reveal, revealed | Built, checked in desktop Chrome |
 | Delete everything | Built, covered by `npm run flow` |
+| Region block, privacy pages, reports, photo review, `founder stats` | Built, covered by `npm run flow`; see step 4 for what is left |
 
 **Never tested:** a real spoken call; any real phone; write-ups or proposals from real people's words
 (only made-up ones); more than three people using it at once. Production mode has only been run on the
@@ -114,21 +115,36 @@ Nothing can be shared while it lives on a laptop.
   `DAILY_CALLS_TOTAL` low at first. Confirm with the founder before deploying anything.
 - **Done when:** the founder opens an invite link on their phone over https and completes a call.
 
-### 4. What the law and basic decency require before strangers use it
+### 4. What the law and basic decency require before strangers use it  *(built; needs a lawyer and some settings)*
 
-- **EU and UK blocked** at the invite/arrive step, by request country from the host's header. The
-  plan decided this to stay out of GDPR special-category data for now.
-- **Privacy policy and terms**, linked from the consent screen: what is transcribed, that audio is
-  not kept, who reads transcripts (the founder does, to match by hand; say so), deletion, 18+.
-  Draft them; the founder needs a lawyer's read (see "Open questions").
-- **In-app browsers:** detect Instagram/TikTok/Facebook webviews and ask the person to open the
-  link in their real browser; the microphone is unreliable there.
-- **Report and safety:** a "Report a problem" link on the call and reveal screens that reaches the
-  founder; a short safety note before a pair's call. A `founder photo <who>` command so the founder
-  can look at a photo before approving an introduction (there is no moderation today).
-- **Flags:** done. `founder people` shows them; a possible minor cannot call until `founder adult <who>`.
-  Still open: deciding whether a flagged minor's transcript should be deleted.
-- **Done when:** a first-time visitor can read what happens to their data before speaking.
+Built, and covered by `npm run flow` unless noted:
+
+- **EU, EEA and UK closed** to new people (`server/region.mjs`), on the app, the invite link and the call.
+  It does nothing until `COUNTRY_HEADER` names a header the host sets and overwrites. **Cloud Run alone is
+  not documented to send one:** put a Google load balancer (custom header with `{client_region}`) or
+  Cloudflare (`cf-ipcountry`) in front, and make sure the service cannot be reached around it. Once set,
+  an unknown country is treated as closed. It goes by network address, so a VPN gets past it; check
+  `where` in `founder people`.
+- **Privacy, terms and staying-safe pages**, linked from the consent screen. They describe what the code
+  does today; change them when it changes. They carry a "draft" line until `POLICY_FINAL=1`.
+- **In-app browsers:** the invite is carried over to the real browser instead of being used up. Only
+  tested with a pretend Instagram browser, not the real apps.
+- **Reports:** "Report a problem" on the profile and introduction screens; `founder reports`, `handled`,
+  `end`. Nothing notifies the founder: every founder command prints the number of open reports.
+- **Photos:** `founder photo <who>` is required before `approve`, nobody else is served a photo the
+  founder has not looked at, and it cannot be swapped during an introduction. `reject-photo` removes one.
+- **Deleting** also removes the pitches, reasoning and feedback about that person and the reports they wrote.
+- **Flags:** a possible minor cannot call until `founder adult <who>`.
+
+Left for the founder:
+
+- A lawyer's read of the three pages. How long data is kept after the test ends is not stated, because it
+  is not decided. Set `CONTACT_EMAIL`.
+- Google keeps what passes through its Gemini models for up to 24 hours by default. The privacy page says so. It can be
+  turned off for the whole project (`disableCache`), which also affects `../morrow`.
+- Whether a flagged minor's transcript should be deleted straight away.
+- **Done when:** a first-time visitor can read what happens to their data before speaking, and a lawyer has
+  read it too.
 
 ### 5. Telling people something happened
 
@@ -151,9 +167,8 @@ about the other person, only "open the app".
 
 ### 7. Run the test
 
-- A `founder stats` command that computes the five kill criteria from the data: share of people
-  who finish a first call, share who are women, share of pitches with a mutual yes, share of
-  mutual-yes pairs that pay, share of paid calls that happen.
+- `founder stats` computes the five kill criteria (`server/stats.mjs`). A first call counts as finished at
+  five minutes. If a paid call does not happen, run `founder cancel`: that is how it is counted.
 - Recruit 100–200 people from the founder's online community with a healthy share of women; the
   founder runs `propose` every few days, approves by hand, schedules calls on any audio-only
   meeting link.
@@ -164,10 +179,8 @@ about the other person, only "open the app".
 - Profile strength climbs fast: one full call can reach 7 or 8 of 10, which leaves little to grow over
   later calls. Tune `score()` in `server/extract.mjs` after hearing real calls.
 - A write-up takes 10 to 20 seconds with the real model, which is a long time to look at one screen.
-- A reveal question never expires if one person does not answer; an unanswered revealed
-  introduction keeps both people "busy" until they tap "Close this introduction".
-- Every call may run the full 9 minutes; the plan wanted 3–5 minute follow-ups. Pass a shorter
-  limit for follow-ups once the first two calls are done.
+- The reveal question closes after 3 days, a revealed pair can be introduced to others after 14, and calls
+  last 5 minutes once someone is ready for matching. All three are guesses; adjust them.
 - Consent is recorded once (`consentAt`) and re-stated aloud on later calls, not stored per call.
 - The recap is shown as text; the plan wanted it spoken and correctable by voice.
 - No text fallback for people who cannot speak aloud.

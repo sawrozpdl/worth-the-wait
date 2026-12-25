@@ -1,7 +1,7 @@
 // Walks two invited people through the whole stage-one flow against a simulated server:
 // invite -> two calls each -> photo -> propose -> approve -> yes/yes -> pay -> call -> reveal.
 // Needs its own data folder so it never touches real people:
-//   DATA_DIR=/some/empty/dir FAKE_VOICE=1 INVITE_ONLY=1 DAILY_CALLS_TOTAL=50 MAX_CONCURRENT_CALLS=3 PORT=3100 node server.mjs
+//   DATA_DIR=/some/empty/dir FAKE_VOICE=1 INVITE_ONLY=1 DAILY_CALLS_TOTAL=50 MAX_CONCURRENT_CALLS=3 COUNTRY_HEADER=x-test-country PORT=3100 node server.mjs
 //   DATA_DIR=/some/empty/dir BASE=http://127.0.0.1:3100 node scripts/flow-test.mjs
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -15,15 +15,30 @@ const founder = (...a) => execFileSync('node', ['scripts/founder.mjs', ...a], { 
 let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + detail}`); if (!ok) failed++; };
 
-const anon = await (await fetch(base + '/api/me')).json();
+const from = (country) => ({ 'x-test-country': country });
+const anon = await (await fetch(base + '/api/me', { headers: from('US') })).json();
 if (!anon.simulated) { console.error('Server is using real voice. Refusing to run.'); process.exit(1); }
 check('a stranger is turned away when invite-only', anon.invited === false, JSON.stringify(anon));
 
+for (const [country, closed] of [['FR', true], ['GB', true], ['NO', true], ['', true], ['US', false], ['NP', false]]) {
+  const m = await (await fetch(base + '/api/me', { headers: from(country) })).json();
+  if (!!m.closedRegion !== closed) check(`region ${country || 'unknown'} is ${closed ? 'closed' : 'open'}`, false, JSON.stringify(m));
+}
+{
+  const link = founder('invite', 'flow-region').match(/http\S+/)[0];
+  const open = (h, url = link) => fetch(url, { redirect: 'manual', headers: h });
+  check('an invite opened in a closed region signs nobody in', !(await open(from('DE'))).headers.get('set-cookie'));
+  const insta = { ...from('US'), 'User-Agent': 'Mozilla/5.0 (iPhone) Instagram 300.0' };
+  const handed = await open(insta);
+  check('inside another app the invite is carried over, not used up', !handed.headers.get('set-cookie') && handed.headers.get('location').endsWith('/?i=' + link.split('/i/')[1]));
+  check('unless they choose to stay there', /wtw_uid=/.test((await open(insta, link + '?here=1')).headers.get('set-cookie') || ''));
+}
+
 async function join(label) {
   const link = founder('invite', label).match(/http\S+/)[0];
-  const res = await fetch(link, { redirect: 'manual' });
+  const res = await fetch(link, { redirect: 'manual', headers: from('US') });
   const cookie = (res.headers.get('set-cookie') || '').split(';')[0];
-  const h = { Cookie: cookie };
+  const h = { Cookie: cookie, ...from('US') };
   return {
     label, h,
     me: async () => (await fetch(base + '/api/me', { headers: h })).json(),
@@ -61,7 +76,7 @@ await Promise.all([
   ...[a, b].map(async (p) => { await call(p); await call(p); }),
   call(c, () => fetch(base + '/api/me', { method: 'DELETE', headers: c.h })),
 ]);
-check('deleting everything mid-call keeps nothing from that call', !file('flow-c') && fs.readdirSync(path.join(process.env.DATA_DIR, 'users')).length === 2);
+check('deleting everything mid-call keeps nothing from that call', !file('flow-c') && fs.readdirSync(path.join(process.env.DATA_DIR, 'users')).length === 3);
 let ma = await a.me();
 check('two calls make a profile strong enough, but a photo is still needed', ma.needsPhoto && !ma.ready, JSON.stringify(ma));
 
@@ -92,7 +107,8 @@ check('until the founder clears it', (await a.me()).canCall && stored('flow-a').
 check('a non-image upload is refused', (await a.post('/api/photo', 'hello', 'image/jpeg')).status === 415);
 for (const p of [a, b]) await p.post('/api/photo', jpeg, 'image/jpeg');
 ma = await a.me();
-check('with a photo the person is ready', ma.ready && ma.photo && !ma.intro);
+check('with a photo the person is ready, and later calls are shorter', ma.ready && ma.photo && !ma.intro && ma.maxCallSeconds === 300, JSON.stringify(ma));
+check('a member who travels keeps access', (await (await fetch(base + '/api/me', { headers: { ...a.h, ...from('FR') } })).json()).ready === true);
 
 check('two women who both want to meet men are never paired', /0 pairs judged/.test(founder('propose')));
 edit('flow-b', (u) => { u.profile.basics.gender.value = 'man'; u.profile.basics.seeking.value = 'women'; });
@@ -100,11 +116,14 @@ const out = founder('propose');
 const id = (out.match(/\n([0-9a-f]{12})  proposed/) || [])[1];
 check('the founder gets a proposal', !!id, out);
 check('a proposal is invisible to members', !(await a.me()).intro);
+const approves = () => { try { founder('approve', id); return true; } catch { return false; } };
+check('nothing is sent until the founder has looked at both photos', !approves());
+founder('photo', 'flow-a'); founder('photo', 'flow-b');
 const introFile = path.join(process.env.DATA_DIR, 'intros', id + '.json');
 const clean = fs.readFileSync(introFile, 'utf8');
 const refused = ['Alex would like you.', 'They live near Lisbon.', 'They are thirty-one.'].filter((bad) => {
   const i = JSON.parse(clean); i.pitch[i.a] = bad; fs.writeFileSync(introFile, JSON.stringify(i));
-  try { founder('approve', id); return false; } catch { return true; }
+  return !approves();
 });
 fs.writeFileSync(introFile, clean);
 check('a pitch with a name, city or exact age cannot be sent', refused.length === 3, refused.join(' '));
@@ -113,6 +132,7 @@ ma = await a.me(); let mb = await b.me();
 check('both people see a pitch', ma.intro?.phase === 'pitch' && mb.intro?.phase === 'pitch' && ma.intro.pitch.length > 40);
 check('each reads a different pitch, with no name in it', ma.intro.pitch !== mb.intro.pitch && !('name' in ma.intro));
 check('no photo before reveal', (await fetch(`${base}/api/photo?intro=${id}`, { headers: a.h })).status === 404);
+check('the photo cannot be swapped once an introduction is sent', (await a.post('/api/photo', jpeg, 'image/jpeg')).status === 409);
 await a.intro(id, 'answer', 'yes');
 check('after one yes, that person waits', (await a.me()).intro.phase === 'waiting');
 await b.intro(id, 'answer', 'yes');
@@ -127,6 +147,16 @@ check('the call time and link appear', ma.intro.phase === 'call' && ma.intro.cal
 founder('schedule', id, 'https://meet.example.com/abc', new Date(Date.now() - 20 * 60e3).toISOString());
 ma = await a.me();
 check('after the call, each is asked about revealing and a debrief is due', ma.intro.phase === 'reveal_ask' && ma.debriefDue);
+const scheduled = fs.readFileSync(introFile, 'utf8');
+const days = (n) => { const i = JSON.parse(scheduled); i.call.at = new Date(Date.now() - n * 86400e3).toISOString(); fs.writeFileSync(introFile, JSON.stringify(i)); };
+days(4);
+check('an unanswered reveal closes after three days, showing nothing', (await a.me()).intro.phase === 'unrevealed' && !(await a.intro(id, 'reveal', 'yes')).ok);
+fs.writeFileSync(introFile, scheduled);
+await a.post('/api/report', JSON.stringify({ text: 'They were rude on the call.' }));
+const reports = founder('reports');
+check('a report reaches the founder, with who and which introduction', /They were rude/.test(reports) && reports.includes(id) && /flow-b/.test(reports) && /open report/.test(founder('people')));
+check('an empty report is refused', !(await a.post('/api/report', JSON.stringify({ text: ' ' }))).ok);
+check('the other person is told nothing about it', !JSON.stringify(await b.me()).includes('rude'));
 await a.intro(id, 'reveal', 'yes');
 check('one yes reveals nothing', (await a.me()).intro.phase === 'reveal_wait'
   && (await fetch(`${base}/api/photo?intro=${id}`, { headers: a.h })).status === 404);
@@ -135,6 +165,13 @@ ma = await a.me();
 const photo = await fetch(`${base}/api/photo?intro=${id}`, { headers: a.h });
 check('two yeses reveal the photo and first name', ma.intro.phase === 'revealed' && !!ma.intro.name && photo.status === 200
   && Buffer.from(await photo.arrayBuffer()).equals(jpeg), JSON.stringify(ma.intro));
+const revealed = fs.readFileSync(introFile, 'utf8');
+founder('end', id);
+check('the founder can end an introduction, and the photo goes with it', (await a.me()).intro.phase === 'closed'
+  && (await fetch(`${base}/api/photo?intro=${id}`, { headers: a.h })).status === 404);
+fs.writeFileSync(introFile, revealed);
+const counted = founder('stats');
+check('the founder can see the five numbers', /both said yes\s+100%  \(1 of 1\)/.test(counted) && /calls that happened\s+100%/.test(counted), counted);
 await call(a);
 check('talking to the matchmaker afterwards counts as the debrief', (await a.me()).debriefDue === false);
 const left = stored('flow-a').credits;
@@ -143,5 +180,10 @@ await a.intro(id, 'done');
 check('closing the introduction returns to the profile', !(await a.me()).intro);
 await fetch(base + '/api/me', { method: 'DELETE', headers: b.h });
 check('deleting your data signs you out', (await b.me()).invited === false);
+const rest = JSON.parse(fs.readFileSync(introFile, 'utf8'));
+check('and removes what was written about you', !Object.keys(rest.pitch).length && !rest.rationale && !Object.keys(rest.feedback).length && !file('flow-b'));
+check('without handing out a credit for a call that happened', stored('flow-a').credits === left);
+await fetch(base + '/api/me', { method: 'DELETE', headers: a.h });
+check('the reports you wrote go too', fs.readdirSync(path.join(process.env.DATA_DIR, 'reports')).length === 0);
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);

@@ -16,6 +16,7 @@ const { listReports, saveReport } = await import('../server/reports.mjs');
 const { stats } = await import('../server/stats.mjs');
 const { score } = await import('../server/extract.mjs');
 const { writeUp } = await import('../server/writeup.mjs');
+const { sendDue, mailOff, mailFailed, validEmail, addressAdded } = await import('../server/mail.mjs');
 const { propose, pool, leaks } = await import('../server/matchmaker.mjs');
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -46,25 +47,51 @@ async function describe(i) {
   const at = (uid) => (i.status === 'proposed' ? '' : ` (${I.phaseFor(i, uid)})`);
   console.log(`\n${i.id}  ${i.status}  score ${i.score}  ${who(a)}${at(i.a)}  +  ${who(bb)}${at(i.b)}`);
   for (const w of problems(i, a, bb)) console.log(`  NOT READY TO SEND: ${w}`);
+  for (const u of [a, bb]) if (mailFailed(i, u.uid)) console.log(`  EMAIL NOT DELIVERED: tell ${who(u)} yourself, or fix the address with \`founder email\``);
   if (i.call) console.log(`  call: ${i.call.at}  ${i.call.url}`);
   return [a, bb];
 }
 
+/** Who the founder still has to message by hand. */
+const toTell = (people) => {
+  const left = people.filter((u) => mailOff() || !u.email).map(who);
+  return left.length ? `Tell ${left.join(' and ')} to open the app. ` : '';
+};
+const newToken = () => crypto.randomBytes(18).toString('base64url');
+
 const commands = {
   async invite() {
+    const email = args.length > 1 && args.at(-1).includes('@') && !args.at(-1).startsWith('@') ? args.pop() : '';
     const label = args.join(' ').trim();
-    if (!label) die('Usage: founder invite <a private note for who this is, e.g. their handle>');
+    if (!label) die('Usage: founder invite <a private note for who this is, e.g. their handle> [their email]');
+    if (email && !validEmail(email)) die(`"${email}" doesn't look like an email address.`);
     const user = await getUser(crypto.randomUUID());
     user.label = label;
-    user.invite = crypto.randomBytes(18).toString('base64url');
+    user.email = email;
+    user.invite = newToken();
     await saveUser(user);
     console.log(`Invited "${label}". Send them this link (it signs in whoever opens it, so send it privately):\n${cfg().baseUrl}/i/${user.invite}`);
+  },
+  async link() {
+    const u = await findUser(args[0]);
+    u.invite = newToken();
+    await saveUser(u);
+    console.log(`A new link for ${who(u)}. The old one no longer works; browsers already signed in stay signed in.\n${cfg().baseUrl}/i/${u.invite}`);
+  },
+  async email() {
+    const u = await findUser(args[0]);
+    const to = args[1] === 'none' ? '' : args[1];
+    if (to === undefined || (to && !validEmail(to))) die('Usage: founder email <who> <address, or none>');
+    u.email = to;
+    await saveUser(u);
+    if (to) await addressAdded(u.uid);
+    console.log(to ? `${who(u)} will be emailed when there is news.` : `${who(u)} will not be emailed. Tell them yourself when there is news.`);
   },
   async people() {
     const rows = (await listUsers()).map((u) => ({
       who: who(u), id: u.uid.slice(0, 8), age: b(u, 'age'), where: b(u, 'location'), is: b(u, 'gender'), seeks: b(u, 'seeking'),
       strength: u.strength, calls: u.sessions.length, minutes: Math.round(u.voiceSeconds / 60), photo: hasPhoto(u),
-      ready: u.ready && hasPhoto(u), credits: u.credits,
+      ready: u.ready && hasPhoto(u), credits: u.credits, email: !!u.email,
       note: [u.profile?.flags?.possible_minor && 'MAYBE UNDER 18', u.profile?.flags?.friend_mode && 'wants friends',
         photoUnseen(u) && 'photo not looked at', u.sessions.some((s) => s.status === 'failed') && 'write-up failed', u.sessions.at(-1)?.status === 'refused' && 'refused transcription',
       ].filter(Boolean).join(', '),
@@ -171,7 +198,7 @@ const commands = {
     for (const x of await I.listIntros()) { // other proposals for these two people no longer apply
       if (x.status === 'proposed' && [x.a, x.b].some((u) => u === i.a || u === i.b)) await I.dropIntro(x.id);
     }
-    console.log(`Sent. Tell ${who(a)} and ${who(bb)} to open the app: they have 48 hours to answer.`);
+    console.log(`Sent. ${toTell([a, bb])}They have 48 hours to answer.`);
   },
   async drop() {
     const i = await findIntro(args[0]);
@@ -195,7 +222,7 @@ const commands = {
     if (!(i.status === 'pitched' && i.paid[i.a] && i.paid[i.b])) die('Both people need to have said yes and paid first.');
     i.call = { url, at: new Date(at).toISOString() };
     await I.saveIntro(i);
-    console.log(`Scheduled for ${i.call.at}. Both people now see the time and the link in the app.`);
+    console.log(`Scheduled for ${i.call.at}. Both people now see the time and the link in the app. ${toTell([await getUser(i.a), await getUser(i.b)])}`);
   },
   async cancel() {
     const i = await findIntro(args[0]);
@@ -207,7 +234,9 @@ const commands = {
 if (!commands[cmd]) {
   console.log(`Founder tools${cfg().fake ? ' (simulation is on: proposals are canned)' : ''}. Working on ${storageIs()}.
 
-  invite <note>                  create a person and print their private invite link
+  invite <note> [email]          create a person and print their private invite link
+  link <who>                     replace someone's invite link, for example if it was passed on
+  email <who> <address|none>     where to tell them there is news
   people                         everyone, with profile strength and readiness
   photo <who>                    look at someone's photo (needed before their introduction is sent)
   reject-photo <who>             remove a photo that won't do; they are asked for another
@@ -229,5 +258,9 @@ if (!commands[cmd]) {
 }
 // Members may be using the app right now. These two ask the model something, so they lock only when they save.
 await (['retry', 'propose'].includes(cmd) ? commands[cmd]() : exclusive(commands[cmd]));
+if (['approve', 'schedule', 'cancel', 'email'].includes(cmd) && !mailOff()) {
+  const { sent, failed } = await sendDue();
+  if (sent || failed) console.log(`${sent} email${sent === 1 ? '' : 's'} sent${failed ? `, ${failed} failed and will be tried again` : ''}.`);
+}
 const waiting = (await listReports()).filter((r) => !r.closedAt).length;
 if (waiting && !['reports', 'handled'].includes(cmd)) console.log(`\n${waiting} open report${waiting > 1 ? 's' : ''}. Read ${waiting > 1 ? 'them' : 'it'} with \`founder reports\`.`);

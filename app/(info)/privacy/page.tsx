@@ -16,6 +16,7 @@ export default function Privacy() {
       <li>A profile drawn from it: things like your first name, age, where you live, who you hope to meet, what matters to you, and short quotes in your own words. Some of this is sensitive, such as who you&rsquo;re attracted to, or your religion or health if you bring them up. You don&rsquo;t have to.</li>
       <li>One photo, if you add one.</li>
       <li>Your answers about each introduction, what you told us afterwards, and any problem you report.</li>
+      <li>Your email address, if you gave us one. We use it only to say there&rsquo;s something new in the app, and never put anything about you or anyone else in the email.</li>
       <li>Whether you&rsquo;ve paid. We never see your card.</li>
       <li>One cookie, so this browser knows it&rsquo;s you. There is no advertising and no tracking.</li>
     </ul>
@@ -24,6 +25,7 @@ export default function Privacy() {
       <li>The person who runs Worth the Wait can read all of it, and looks at your photo before anyone else can.</li>
       <li>Google runs the AI for us. Your voice passes through its cloud service during a call, and it reads the transcript to write your profile and suggest introductions. Google says it doesn&rsquo;t train its models on this without permission. It may hold what passes through for up to a day to keep the service fast, and may check it for abuse.</li>
       <li>Someone we&rsquo;d like you to meet reads a short description of you, without your name, exact age, city or photo. We try to leave out anything you&rsquo;d tell only a friend.</li>
+      <li>If you gave us an email address, the company that delivers our email sees that address and that we wrote to you.</li>
       <li>We don&rsquo;t sell or share it with anyone else, unless the law makes us.</li>
     </ul>
     <h2>What we don&rsquo;t do</h2>

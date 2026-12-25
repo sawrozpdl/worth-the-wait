@@ -11,11 +11,13 @@
     "founder": "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-$HOME/.config/worththewait/system-ca.pem} node scripts/founder.mjs",
     "flow": "node scripts/flow-test.mjs",
     "storage": "node scripts/store-test.mjs",
+    "mail": "node scripts/mail-test.mjs",
     "writeups": "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-$HOME/.config/worththewait/system-ca.pem} node scripts/writeup-check.mjs"
   },
   "dependencies": {
     "google-auth-library": "^9.15.0",
     "next": "^15.1.0",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

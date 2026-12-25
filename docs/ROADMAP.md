@@ -21,6 +21,7 @@ what exists, what was actually verified, and what is left, in the order it shoul
 | Introduction screens: pitch, waiting, pay, call, reveal, revealed | Built, checked in desktop Chrome |
 | Storage in Postgres or local files, with every change saved whole or not at all | Built. `npm run storage` and `npm run flow` pass on both, against a Postgres 15 on the laptop |
 | Stopping the server saves the calls in progress | Built, tried once by hand in simulation |
+| Emails that say "open the app" | Built, covered by `npm run mail`. Never sent through a real provider |
 | Delete everything | Built, covered by `npm run flow` |
 | Region block, privacy pages, reports, photo review, `founder stats` | Built, covered by `npm run flow`; see step 4 for what is left |
 
@@ -38,7 +39,7 @@ laptop, in simulation (`next build`, then `npm run flow` against it).
 - **Invite links instead of Google/Apple sign-in**, and **a tap for 18+** on the consent screen.
 - **One photo**, no selfie or identity check.
 - **Payment is recorded by hand** (`founder credit`), refunds are credits.
-- **The pitch is read, not spoken; no email.** The founder tells people to open the app.
+- **The pitch is read, not spoken.** An email says only to open the app.
 - **Plain CSS**.
 - **Any Postgres**, not Supabase in particular, and **photos live in the database**, not a storage bucket:
   one password to guard, and a photo is deleted together with its person. Fine for a few hundred people.
@@ -158,11 +159,26 @@ Left for the founder:
 
 ### 5. Telling people something happened
 
-There is no notification of any kind; the founder messages people by hand. For 120 people that is
-workable but slow. Add email (the plan chose email over push): collect an address at invite time
-(`founder invite <note> <email>`), send on pitch ready, mutual yes, call scheduled, reveal. Any
-transactional provider; one small module. Emails must never contain the pitch text or anything
-about the other person, only "open the app".
+*(built; needs an account with an email provider)*
+
+`server/mail.mjs`, covered by `npm run mail` against a pretend mail server. No email has gone through a
+real provider yet.
+
+- Sent when: a pitch is ready, both said yes, a call time is set or changed, the call is over, both chose
+  to reveal, or an introduction someone had said yes to is cancelled. Every email has the same subject and
+  says only that there is something in the app. A "no" is never emailed.
+- The founder gives the address with `founder invite <note> <email>`, or later with `founder email`. For
+  anyone without one, `approve` and `schedule` say who to tell by hand.
+- `approve`, `schedule` and `cancel` send at once. The server sends the rest within five minutes, but only
+  while it is running: on Cloud Run set **CPU always allocated** and **min instances = 1**, or a quiet
+  service sends nothing until somebody visits.
+- A failed email is tried five times; after that `founder intros` says so. An email that bounces later is
+  not noticed: look at the provider's own log.
+- In simulation nothing goes to a real mail server.
+
+Left for the founder: pick a provider (anything with SMTP: Resend, Postmark, Amazon SES), verify the
+sending domain with it, and set `SMTP_URL`, `MAIL_FROM` and `CONTACT_EMAIL`. People stop the emails by
+replying, so someone has to read the replies and run `founder email <who> none`.
 
 ### 6. Taking money
 
@@ -196,7 +212,8 @@ about the other person, only "open the app".
 - No text fallback for people who cannot speak aloud.
 - No unit tests or linter; `npm run flow`, `npm run storage` and `npx tsc --noEmit` are the safety net.
 - With files (not Postgres), a founder command and the running server can still overwrite each other's change.
-- Invite tokens never expire and are not single-use.
+- Invite links never expire and work more than once, because they are also how people sign in again.
+  `founder link <who>` replaces one that was passed on.
 - After a reveal the pair only has the same call link. How they stay in touch is undecided.
 
 ## After the test passes (stage two)

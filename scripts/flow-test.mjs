@@ -64,6 +64,16 @@ function call(p, during) {
     ws.on('error', fail);
   });
 }
+{
+  const first = founder('invite', 'flow-region', 'two', 'someone@example.org').match(/http\S+/)[0];
+  const second = founder('link', 'flow-region two').match(/http\S+/)[0];
+  const signsIn = async (link) => /wtw_uid=/.test((await fetch(link, { redirect: 'manual', headers: from('US') })).headers.get('set-cookie') || '');
+  check('a replaced invite link stops working, and the new one works', !(await signsIn(first)) && (await signsIn(second)));
+  const kept = (await listUsers()).find((u) => u.label === 'flow-region two');
+  check('an address given with the invite is kept apart from the note', kept?.email === 'someone@example.org');
+  founder('email', 'flow-region two', 'none');
+  check('and can be taken away', (await listUsers()).find((u) => u.label === 'flow-region two').email === '');
+}
 const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 7)]);
 
 const stored = async (label) => (await listUsers()).find((u) => u.label === label); // by the founder's label
@@ -76,7 +86,7 @@ await Promise.all([
   ...[a, b].map(async (p) => { await call(p); await call(p); }),
   call(c, () => fetch(base + '/api/me', { method: 'DELETE', headers: c.h })),
 ]);
-check('deleting everything mid-call keeps nothing from that call', !(await stored('flow-c')) && (await listUsers()).length === 3);
+check('deleting everything mid-call keeps nothing from that call', !(await stored('flow-c')) && (await listUsers()).length === 4);
 let ma = await a.me();
 check('two calls make a profile strong enough, but a photo is still needed', ma.needsPhoto && !ma.ready, JSON.stringify(ma));
 

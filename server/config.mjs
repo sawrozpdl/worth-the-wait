@@ -24,6 +24,10 @@ export function cfg() {
     // The header the host puts the visitor's country in. Empty means no region check (local use).
     countryHeader: (e.COUNTRY_HEADER || '').toLowerCase(),
     contactEmail: e.CONTACT_EMAIL || '',
+    // Email through any provider that speaks SMTP. Empty means the founder tells people by hand.
+    smtpUrl: e.SMTP_URL || '',
+    mailFrom: e.MAIL_FROM || '',
+    mailEverySeconds: n('MAIL_EVERY_SECONDS', 300),
     policyFinal: e.POLICY_FINAL === '1',
     paymentLink: /^https:\/\//.test(e.PAYMENT_LINK || '') ? e.PAYMENT_LINK : '',
     baseUrl: e.BASE_URL || 'http://127.0.0.1:3000',

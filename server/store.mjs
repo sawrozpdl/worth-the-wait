@@ -32,7 +32,7 @@ export const validUid = (uid) => typeof uid === 'string' && UID.test(uid);
 const filled = (uid, doc) => ({
   uid, createdAt: new Date().toISOString(), consentAt: null,
   profile: null, strength: 0, ready: false, missing: [], voiceSeconds: 0, sessions: [],
-  label: '', invite: null, credits: 0, photoAt: null, ...doc,
+  label: '', email: '', invite: null, credits: 0, photoAt: null, ...doc,
 });
 /** The person's record, or a blank one if there is none yet. */
 export async function getUser(uid) {

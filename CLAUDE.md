@@ -30,6 +30,7 @@ what stands between this and inviting the first person.
   gate is `maysee()` / `viewFor()` in `server/intros.mjs`. Any new route that exposes a person to
   another must go through it. `npm run flow` checks this; keep it passing.
 - **Raw audio is never stored.** Only transcripts. No voiceprints, no emotion-from-audio features.
+- **An email never says anything about anybody**, the reader included, not even in the subject.
 - **The AI says it is an AI**, asks consent to transcription before anything personal, never flirts,
   never promises a match. See `server/persona.mjs`.
 - **Adults only.** `possible_minor` from extraction blocks readiness.
@@ -58,6 +59,7 @@ server/matchmaker.mjs   proposes pairs, then writes both pitches (without names 
 app/page.tsx            the whole client: one state machine over the screens
 app/Orb.tsx             the Ember orb (one orb = you; two = an introduction)
 server/region.mjs       closes the app to new people in the EU, EEA and UK (needs COUNTRY_HEADER)
+server/mail.mjs         emails saying "open the app"; works out who still has to be told what
 server/reports.mjs      problems people report
 server/stats.mjs        the five kill criteria
 app/(info)              privacy, terms, staying safe; keep them true to what the code does
@@ -71,6 +73,7 @@ public/capture-worklet.js   resamples the mic to 16 kHz PCM
 scripts/founder.mjs     the founder's command line (invite, propose, approve, credit, schedule...)
 scripts/flow-test.mjs   end-to-end check of the whole flow against a simulated server
 scripts/store-test.mjs  checks storage alone, on files or Postgres
+scripts/mail-test.mjs   checks the emails
 scripts/writeup-check.mjs   real write-ups on the made-up transcripts in scripts/fixtures
 scripts/relay-smoke.mjs one simulated call through a running dev server
 scripts/vertex-handshake.mjs  proves Vertex Live access without sending audio
@@ -85,6 +88,7 @@ npm run founder     founder tools; run with no arguments for the list
 npm run smoke       one simulated call through the running dev server
 npm run flow        full flow test; needs its own server and DATA_DIR (see the file header)
 npm run storage     storage alone: overlapping changes, undoing, awkward text (needs an empty DATA_DIR or DATABASE_URL)
+npm run mail        who is emailed and when, against a pretend mail server (needs an empty DATA_DIR or DATABASE_URL)
 npm run writeups    real text model on made-up transcripts, no voice, about 10 cents; run after prompt changes
 npm run handshake   real Vertex session open/close, no audio, effectively free
 npx tsc --noEmit    type check (there is no linter and no unit-test runner yet)

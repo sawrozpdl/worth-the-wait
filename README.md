@@ -30,7 +30,7 @@ If `npm install` hangs with a certificate error on a Mac, run `scripts/setup-ca.
 ## Running the test as the founder
 
 ```
-npm run founder invite "ana from the discord"   # prints a private link to send her
+npm run founder invite "ana from the discord" ana@example.com   # prints a private link to send her; email optional
 npm run founder people                           # who has talked, how strong their profile is
 npm run founder propose                          # the model suggests pairs, with reasons
 npm run founder show <id>                        # read both pitches before anyone sees them
@@ -55,6 +55,7 @@ npx tsc --noEmit
 npm run smoke        # one simulated call through the running dev server
 npm run flow         # the whole flow, against a separate simulated server (see the file header)
 npm run storage      # storage alone, on files or an empty Postgres (see the file header)
+npm run mail         # the emails, against a pretend mail server (see the file header)
 npm run writeups     # real profile write-ups on made-up transcripts (text only, about 10 cents)
 npm run handshake    # proves Vertex access without sending audio
 ```

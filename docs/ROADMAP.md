@@ -3,6 +3,18 @@
 Last updated 2026-12-25. Stage one is the hand-run test described in `docs/PLAN.md`. This file says
 what exists, what was actually verified, and what is left, in the order it should be done.
 
+## At a glance
+
+| Step | Where it stands | Waiting for |
+|---|---|---|
+| 1. A real call | Not started | The founder at the microphone, on a laptop, an iPhone and an Android phone |
+| 2. Real write-ups and proposals | Built, run on made-up people | The founder to read the profiles and pitches |
+| 3. Database and host | Database code built; nothing deployed | A Postgres account; a yes to Cloud Run with Cloudflare in front, then the deployment files |
+| 4. What strangers need first | Built | A lawyer's read, how long data is kept, `CONTACT_EMAIL`, the country header from the host |
+| 5. Emails | Built | An email provider and a verified domain |
+| 6. Taking money | By hand (`founder credit`) | A payment provider that accepts dating services; then a webhook |
+| 7. Run the test | `founder stats` is ready | Steps 1 to 5 |
+
 ## Done
 
 | Piece | State |
@@ -17,10 +29,11 @@ what exists, what was actually verified, and what is left, in the order it shoul
 | Spending guards | Built: 9 min/call, 3 calls/person/day, 6/day total, 45 min/person, 1 at a time, 90 s idle hang-up |
 | Hidden photo, served only after mutual reveal | Built, covered by `npm run flow` |
 | Invite links and invite-only mode | Built, covered by `npm run flow` |
-| Founder tools: invite, people, propose, show, approve, credit, schedule, cancel, retry, adult | Built. `propose` run with the real model on 7 made-up people |
+| Founder tools (`npm run founder` lists them) | Built, most of them covered by `npm run flow`. `propose` run with the real model on 7 made-up people |
 | Introduction screens: pitch, waiting, pay, call, reveal, revealed | Built, checked in desktop Chrome |
-| Storage in Postgres or local files, with every change saved whole or not at all | Built. `npm run storage` and `npm run flow` pass on both, against a Postgres 15 on the laptop |
+| Storage in Postgres or local files. In Postgres a change is saved whole or not at all | Built. `npm run storage` and `npm run flow` pass on both, against a Postgres 15 on the laptop |
 | Stopping the server saves the calls in progress | Built, tried once by hand in simulation |
+| The app keeps trying when the server does not answer, and says so when a deletion could not be confirmed | Built, tried once by hand in desktop Chrome |
 | Emails that say "open the app" | Built, covered by `npm run mail`. Never sent through a real provider |
 | Delete everything | Built, covered by `npm run flow` |
 | Region block, privacy pages, reports, photo review, `founder stats` | Built, covered by `npm run flow`; see step 4 for what is left |
@@ -99,7 +112,7 @@ What running it for real changed:
 - **Done when:** the founder has read the output of both commands and is happy with the profiles and
   the tone of the pitches.
 
-### 3. A real database and a host
+### 3. A real database and a host  *(database code built; accounts and deployment still to do)*
 
 Nothing can be shared while it lives on a laptop.
 
@@ -118,8 +131,8 @@ Nothing can be shared while it lives on a laptop.
 - **Host.** It needs long-lived WebSockets. Cloud Run in the founder's existing project works
   (WebSockets supported, request timeout up to 60 minutes; set it above the 9-minute call) with
   **max instances = 1**, because calls in progress are counted in memory. During a deploy the old and new
-  versions can overlap briefly, so for a moment two calls could run instead of one. Give the service its own service account
-  with the Vertex AI User role instead of the founder's personal login. Set `HOST=0.0.0.0`, `DATABASE_URL`,
+  versions can overlap briefly, so for a moment two calls could run instead of one. Give the service its
+  own service account with the Vertex AI User role instead of the founder's personal login. Set `HOST=0.0.0.0`, `DATABASE_URL`,
   `INVITE_ONLY=1`, `BASE_URL`, `FAKE_VOICE=0`. The `wtw_uid` cookie is
   `Secure` when the host sends `x-forwarded-proto: https` (Cloud Run does).
 - **Money safety before going public:** a budget alert on the GCP billing account, and keep
@@ -157,9 +170,7 @@ Left for the founder:
 - **Done when:** a first-time visitor can read what happens to their data before speaking, and a lawyer has
   read it too.
 
-### 5. Telling people something happened
-
-*(built; needs an account with an email provider)*
+### 5. Telling people something happened  *(built; needs an account with an email provider)*
 
 `server/mail.mjs`, covered by `npm run mail` against a pretend mail server. No email has gone through a
 real provider yet.
@@ -210,7 +221,7 @@ replying, so someone has to read the replies and run `founder email <who> none`.
 - Consent is recorded once (`consentAt`) and re-stated aloud on later calls, not stored per call.
 - The recap is shown as text; the plan wanted it spoken and correctable by voice.
 - No text fallback for people who cannot speak aloud.
-- No unit tests or linter; `npm run flow`, `npm run storage` and `npx tsc --noEmit` are the safety net.
+- No unit tests or linter; `npm run flow`, `npm run storage`, `npm run mail` and `npx tsc --noEmit` are the safety net.
 - With files (not Postgres), a founder command and the running server can still overwrite each other's change.
 - Invite links never expire and work more than once, because they are also how people sign in again.
   `founder link <who>` replaces one that was passed on.

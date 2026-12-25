@@ -1,8 +1,8 @@
 // Proposes pairs for the founder to approve. Nothing here reaches a member until `approve`.
 import { cfg } from './config.mjs';
 import { askJson } from './model.mjs';
-import { listUsers, hasPhoto } from './store.mjs';
-import { isBusy, metBefore, newIntro, saveIntro, listIntros, dropIntro } from './intros.mjs';
+import { listUsers, hasPhoto, userExists, exclusive } from './store.mjs';
+import { busyIn, metBefore, newIntro, saveIntro, listIntros, dropIntro } from './intros.mjs';
 
 const INSTRUCTIONS = `You are the matchmaker for a service that introduces people looking for a long-term partner, one introduction at a time. You are given numbered candidate pairs. Each person is described by a profile built from their own words in voice calls.
 
@@ -88,8 +88,9 @@ const fakeJudge = (pairs) => ({
 });
 
 /** Everyone who could be introduced right now. */
-export function pool() {
-  return listUsers().filter((u) => u.ready && u.profile && hasPhoto(u.uid) && !u.profile.flags.friend_mode && !isBusy(u.uid));
+export async function pool() {
+  const intros = await listIntros();
+  return (await listUsers()).filter((u) => u.ready && u.profile && hasPhoto(u) && !u.profile.flags.friend_mode && !busyIn(intros, u.uid));
 }
 
 export const kinds = (value) => {
@@ -130,12 +131,13 @@ async function judge(pairs) {
 
 /** Judge untried pairs in the pool, write pitches for the best, and save those as proposals. Best first. */
 export async function propose({ keep = 5, minScore = 55, maxPairs = 40, perCall = 5 } = {}) {
-  const people = pool().sort((x, y) => y.strength - x.strength);
+  const intros = await listIntros();
+  const people = (await pool()).sort((x, y) => y.strength - x.strength);
   const pairs = [];
   for (let i = 0; i < people.length; i++) {
     for (let j = i + 1; j < people.length; j++) {
       const [a, b] = [people[i], people[j]];
-      if (couldMeet(a, b) && !metBefore(a.uid, b.uid)) pairs.push([a, b]);
+      if (couldMeet(a, b) && !metBefore(intros, a.uid, b.uid)) pairs.push([a, b]);
     }
   }
   const batch = shareOut(pairs, maxPairs);
@@ -152,8 +154,12 @@ export async function propose({ keep = 5, minScore = 55, maxPairs = 40, perCall 
     return newIntro(r.a.uid, r.b.uid, { score: r.score, rationale: r.rationale, risks: r.risks, pitch: { [r.a.uid]: toA, [r.b.uid]: toB } });
   }));
   for (const w of written) if (w.status === 'rejected') console.error(`One pair was left out: ${w.reason.message}`);
-  const saved = written.filter((w) => w.status === 'fulfilled').map((w) => w.value);
-  for (const i of listIntros()) if (i.status === 'proposed') dropIntro(i.id); // the new list replaces the old one
-  saved.forEach(saveIntro);
+  const saved = [];
+  await exclusive(async () => {
+    for (const i of await listIntros()) if (i.status === 'proposed') await dropIntro(i.id); // the new list replaces the old one
+    for (const { status, value } of written) { // someone may have deleted their data while the model was reading
+      if (status === 'fulfilled' && await userExists(value.a) && await userExists(value.b)) { await saveIntro(value); saved.push(value); }
+    }
+  });
   return { people: people.length, considered: judged.length, skipped: pairs.length - judged.length, saved, passedOver: judged.filter((r) => !best.includes(r)) };
 }

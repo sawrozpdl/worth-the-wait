@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { WebSocket } from 'ws';
 import { GoogleAuth } from 'google-auth-library';
 import { cfg } from './config.mjs';
-import { getUser, saveUser, validUid, userExists, blockedReason, bumpUsage, callSeconds } from './store.mjs';
+import { getUser, saveUser, validUid, userExists, exclusive, blockedReason, bumpUsage, callSeconds } from './store.mjs';
 import { debriefDue } from './intros.mjs';
 import { systemPrompt, CUE_GREET, CUE_WIND_DOWN } from './persona.mjs';
 import { regionClosed } from './region.mjs';
@@ -13,6 +13,7 @@ import { writeUp } from './writeup.mjs';
 
 const IN_MIME = 'audio/pcm;rate=16000'; // what the browser sends: 16 kHz signed 16-bit mono
 let active = 0;
+const calls = new Set(); // how to end each call in progress
 let auth;
 
 function cookie(req, name) {
@@ -120,61 +121,95 @@ export async function handleLive(ws, req) {
   const origin = req.headers.origin || '';
   if (!origin || new URL(origin).host !== req.headers.host) return refuse('origin');
   const uid = cookie(req, 'wtw_uid');
-  if (!validUid(uid) || (c.inviteOnly && !userExists(uid))) return refuse('identity');
 
-  const user = getUser(uid);
-  const agreed = new URL(req.url, 'http://x').searchParams.get('consent') === '1';
-  if (!user.consentAt && regionClosed((name) => req.headers[name])) return refuse('region');
-  if (!user.consentAt && !agreed) return refuse('consent');
-  const blocked = blockedReason(user);
-  if (blocked) return refuse(blocked);
-  if (active >= c.maxConcurrent) return refuse('busy');
-
-  if (!user.consentAt) { user.consentAt = new Date().toISOString(); saveUser(user); }
-
-  const limit = callSeconds(user);
-  active++;
+  // Listen before the first wait, or a tap on "end" or a lost connection during it would be missed.
+  let admitted = false;
   const s = {
     id: crypto.randomUUID(), startedAt: null, turns: [], cur: null, usage: null,
     lastVoice: Date.now(), bytes: 0, ready: false, ended: false, wound: false, tick: null,
   };
-  const maxBytes = limit * 32000 * 1.25; // 16 kHz * 2 bytes, with slack
-  let up = null;
-  const debrief = debriefDue(uid);
+  let up = null, debrief = null, limit = 0, saving = null;
+  ws.on('close', () => end('disconnect'));
+  ws.on('error', () => end('disconnect'));
+  ws.on('message', (data, isBinary) => {
+    if (s.ended) return;
+    if (!isBinary) {
+      try { if (JSON.parse(data.toString()).type === 'end') end('user'); } catch {}
+      return;
+    }
+    if (!s.ready) return;
+    s.bytes += data.length;
+    if (s.bytes > limit * 32000 * 1.25) return end('limit'); // 16 kHz * 2 bytes, with slack
+    if (loudness(data) > 0.02) s.lastVoice = Date.now();
+    up.sendAudio(data);
+  });
 
-  const flush = () => {
+  if (!validUid(uid) || (c.inviteOnly && !(await userExists(uid)))) return refuse('identity');
+  const user = await getUser(uid);
+  const agreed = new URL(req.url, 'http://x').searchParams.get('consent') === '1';
+  if (!user.consentAt && regionClosed((name) => req.headers[name])) return refuse('region');
+  if (!user.consentAt && !agreed) return refuse('consent');
+  const blocked = await blockedReason(user);
+  if (blocked) return refuse(blocked);
+  debrief = await debriefDue(uid);
+  limit = callSeconds(user);
+
+  // Nothing may wait between these lines: they are what keeps two calls from starting at once.
+  if (s.ended) return;
+  if (active >= c.maxConcurrent) return refuse('busy');
+  active++;
+  admitted = true;
+  calls.add(end);
+
+  function flush() {
     if (s.cur && s.cur.text.trim()) s.turns.push({ who: s.cur.who, text: s.cur.text.trim() });
     s.cur = null;
-  };
+  }
 
-  const end = (reason) => {
-    if (s.ended) return;
+  /** Ends the call at once. Resolves when what was said has been saved. */
+  function end(reason) {
+    if (s.ended) return saving;
     s.ended = true;
-    active--;
+    if (!admitted) { ws.close(); return null; }
     clearInterval(s.tick);
     up?.close();
     flush();
+    saving = finish(reason).finally(() => { active--; calls.delete(end); }); // the next call may need what this one said
+    return saving;
+  }
+
+  async function finish(reason) {
     const seconds = s.startedAt ? Math.round((Date.now() - s.startedAt) / 1000) : 0;
     console.log(`[call ${s.id.slice(0, 8)}] ended: ${reason}, ${seconds}s, ${s.turns.length} turns${c.fake ? ' (simulated)' : ''}`, s.usage || '');
 
     const spoke = s.turns.filter((t) => t.who === 'you').length;
     const worthReading = s.ready && spoke >= 2;
-    if (s.ready && userExists(uid)) { // unless they deleted everything mid-call
-      const fresh = getUser(uid);
-      fresh.voiceSeconds += c.fake ? 0 : seconds;
-      fresh.sessions.push({
-        id: s.id, startedAt: new Date(s.startedAt).toISOString(), seconds, endReason: reason,
-        simulated: c.fake, usage: s.usage, turns: s.turns, status: worthReading ? 'processing' : 'done',
-        ...(debrief ? { debriefFor: debrief.id } : {}),
-      });
-      saveUser(fresh);
-      if (worthReading) {
-        writeUp(uid);
+    let saved = false;
+    // The words exist nowhere else, so a database that is briefly away gets a few chances.
+    for (let left = s.ready ? 4 : 0; left > 0 && !saved; left--) {
+      try {
+        await exclusive(async () => {
+          if (!(await userExists(uid))) return; // they deleted everything mid-call
+          const fresh = await getUser(uid);
+          if (fresh.sessions.some((x) => x.id === s.id)) return; // saved last time; only the answer was lost
+          fresh.voiceSeconds += c.fake ? 0 : seconds;
+          fresh.sessions.push({
+            id: s.id, startedAt: new Date(s.startedAt).toISOString(), seconds, endReason: reason,
+            simulated: c.fake, usage: s.usage, turns: s.turns, status: worthReading ? 'processing' : 'done',
+            ...(debrief ? { debriefFor: debrief.id } : {}),
+          });
+          await saveUser(fresh);
+        });
+        saved = true;
+      } catch (err) {
+        console.error(`[call ${s.id.slice(0, 8)}] could not save the call${left > 1 ? ', trying again' : ': IT IS LOST'}: ${err.message}`);
+        if (left > 1) await new Promise((r) => setTimeout(r, 1000));
       }
     }
-    send({ type: 'ended', reason, learned: worthReading });
+    if (saved && worthReading) writeUp(uid);
+    send({ type: 'ended', reason, learned: saved && worthReading });
     ws.close();
-  };
+  }
 
   const on = {
     ready: () => {
@@ -182,7 +217,10 @@ export async function handleLive(ws, req) {
       s.ready = true;
       s.startedAt = Date.now();
       s.lastVoice = Date.now();
-      bumpUsage(uid);
+      bumpUsage(uid).catch((err) => { // a call that cannot be counted could be repeated without limit
+        console.error(`[call ${s.id.slice(0, 8)}] could not count the call: ${err.message}`);
+        end('dropped');
+      });
       send({ type: 'ready', maxSeconds: limit, simulated: c.fake });
       up.cue(CUE_GREET);
       s.tick = setInterval(() => {
@@ -205,22 +243,11 @@ export async function handleLive(ws, req) {
     close: (why) => { if (!s.ended) { console.error(`[call ${s.id.slice(0, 8)}] ${why}`); end(s.ready ? 'dropped' : 'connect'); } },
   };
 
-  ws.on('message', (data, isBinary) => {
-    if (s.ended) return;
-    if (!isBinary) {
-      try { if (JSON.parse(data.toString()).type === 'end') end('user'); } catch {}
-      return;
-    }
-    if (!s.ready) return;
-    s.bytes += data.length;
-    if (s.bytes > maxBytes) return end('limit');
-    if (loudness(data) > 0.02) s.lastVoice = Date.now();
-    up.sendAudio(data);
-  });
-  ws.on('close', () => end('disconnect'));
-  ws.on('error', () => end('disconnect'));
-
   try {
+    if (!user.consentAt) {
+      await exclusive(async () => saveUser({ ...(await getUser(uid)), consentAt: new Date().toISOString() }));
+      if (s.ended) return;
+    }
     up = c.fake ? dialFake(on) : await dialVertex(c, systemPrompt(user, limit, { debrief: !!debrief }), on);
     if (s.ended) up.close();
   } catch (err) {
@@ -228,3 +255,6 @@ export async function handleLive(ws, req) {
     end('connect');
   }
 }
+
+/** The server is being stopped: end every call and wait until what was said is saved. */
+export const endAll = () => Promise.allSettled([...calls].map((end) => end('dropped')));

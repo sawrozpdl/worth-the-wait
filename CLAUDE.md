@@ -15,7 +15,7 @@ This file is the standing context for any agent working here. Read these next, i
 Stage one is a hand-run test with about 120 people from one online community. The goal is to prove
 or kill the idea against the kill criteria in `docs/PLAN.md` before building the full product. The
 whole stage-one flow works end to end **in simulation** on a laptop. It has never carried a real
-spoken call, has never been deployed, and stores data in local files. `docs/ROADMAP.md` lists exactly
+spoken call and has never been deployed. It can store data in Postgres, tested only on a laptop. `docs/ROADMAP.md` lists exactly
 what stands between this and inviting the first person.
 
 ## Rules that are not negotiable
@@ -39,12 +39,15 @@ what stands between this and inviting the first person.
 ## Stack and layout
 
 Next.js 15 (App Router) + React 19 + TypeScript, served by a custom Node server so the voice relay
-can share the port. Plain CSS, no Tailwind. No database yet: JSON files under `data/`.
+can share the port. Plain CSS, no Tailwind. Postgres when `DATABASE_URL` is set, otherwise JSON files
+under `data/`.
 
 ```
 server.mjs              custom server: Next + WebSocket upgrade on /api/live
 server/config.mjs       settings read from env, including every spending guard
-server/store.mjs        people, photos, daily usage (file store; the seam for a real database)
+server/store.mjs        people, photos, daily usage, and `exclusive()`; every read and write goes through here
+server/files.mjs        storage in local files, the default
+server/postgres.mjs     storage in Postgres: tables, the lock, encryption
 server/live.mjs         the voice relay: browser <-> here <-> Vertex AI Live; also the simulator
 server/persona.mjs      what the matchmaker is told: first call, follow-up, debrief
 server/extract.mjs      transcript -> structured profile, strength score, readiness; checks every quote
@@ -67,6 +70,7 @@ lib/voice.ts            mic capture, WebSocket, playback, level meter
 public/capture-worklet.js   resamples the mic to 16 kHz PCM
 scripts/founder.mjs     the founder's command line (invite, propose, approve, credit, schedule...)
 scripts/flow-test.mjs   end-to-end check of the whole flow against a simulated server
+scripts/store-test.mjs  checks storage alone, on files or Postgres
 scripts/writeup-check.mjs   real write-ups on the made-up transcripts in scripts/fixtures
 scripts/relay-smoke.mjs one simulated call through a running dev server
 scripts/vertex-handshake.mjs  proves Vertex Live access without sending audio
@@ -80,6 +84,7 @@ npm run dev         app on http://127.0.0.1:3000 (simulated voice unless FAKE_VO
 npm run founder     founder tools; run with no arguments for the list
 npm run smoke       one simulated call through the running dev server
 npm run flow        full flow test; needs its own server and DATA_DIR (see the file header)
+npm run storage     storage alone: overlapping changes, undoing, awkward text (needs an empty DATA_DIR or DATABASE_URL)
 npm run writeups    real text model on made-up transcripts, no voice, about 10 cents; run after prompt changes
 npm run handshake   real Vertex session open/close, no audio, effectively free
 npx tsc --noEmit    type check (there is no linter and no unit-test runner yet)
@@ -98,8 +103,11 @@ under `app/` hot-reload.
 - **Simulation fakes everything**, not only voice: the profile write-up and pair proposals are canned
   when `FAKE_VOICE=1`. Real extraction and proposals
   have only been run on made-up people; `npm run writeups` is how.
-- **The file store is synchronous and single-process.** `active` call counting in `live.mjs` is in
-  memory. Running more than one server instance breaks both.
+- **To change stored data, read, change and save inside one `exclusive()`** (`server/store.mjs`). Saving
+  something read outside it silently undoes whatever happened in between. Never wait for a model inside
+  one: it holds up every other change in the app.
+- **Run one server instance.** `active` call counting in `live.mjs` is in memory. Files are also only safe
+  within one process, so with files don't run founder commands that change someone who is on a call.
 - **Cookies:** identity is the `wtw_uid` cookie (`SameSite=Lax` so an invite link opened from a chat
   app still signs in). There is no real sign-in.
 - On the founder's Mac, Node does not trust the network's certificates. `scripts/setup-ca.sh`

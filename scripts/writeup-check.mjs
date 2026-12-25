@@ -21,7 +21,7 @@ if (!cfg().project) { console.error('VERTEX_PROJECT is not set.'); process.exit(
 
 const args = process.argv.slice(2);
 const seed = args.includes('--seed');
-if (seed && !process.env.DATA_DIR) { console.error('Set DATA_DIR to a throwaway folder before seeding made-up people.'); process.exit(1); }
+if (seed && (!process.env.DATA_DIR || process.env.DATABASE_URL)) { console.error('Set DATA_DIR to a throwaway folder, and DATABASE_URL to nothing, before seeding made-up people.'); process.exit(1); }
 const only = args.filter((a) => !a.startsWith('--'));
 
 const DIR = 'scripts/fixtures';
@@ -38,7 +38,7 @@ const byName = Object.fromEntries(fixtures.map((f) => [f.name, f]));
 const running = {};
 const run = (f) => (running[f.name] ||= (async () => {
   const before = f.expect.after ? await run(byName[f.expect.after]) : null;
-  const user = { ...getUser(crypto.randomUUID()), profile: before?.r?.profile || null };
+  const user = { ...(await getUser(crypto.randomUUID())), profile: before?.r?.profile || null };
   const started = Date.now();
   try {
     return { f, before, r: await extractAfterCall(user, f.turns), ms: Date.now() - started };
@@ -80,9 +80,9 @@ if (seed) {
   let n = 0;
   for (const { f, r } of results) {
     if (!r?.profile || replaced.has(f.name)) continue;
-    const u = getUser(crypto.randomUUID());
-    saveUser({ ...u, label: f.name, profile: r.profile, strength: r.strength, ready: r.ready, missing: r.missing });
-    savePhoto(u.uid, jpeg);
+    const u = await getUser(crypto.randomUUID());
+    await saveUser({ ...u, label: f.name, profile: r.profile, strength: r.strength, ready: r.ready, missing: r.missing });
+    await savePhoto(u.uid, jpeg);
     n++;
   }
   console.log(`\nSaved ${n} made-up people in ${process.env.DATA_DIR}.`);

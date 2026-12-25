@@ -19,6 +19,8 @@ what exists, what was actually verified, and what is left, in the order it shoul
 | Invite links and invite-only mode | Built, covered by `npm run flow` |
 | Founder tools: invite, people, propose, show, approve, credit, schedule, cancel, retry, adult | Built. `propose` run with the real model on 7 made-up people |
 | Introduction screens: pitch, waiting, pay, call, reveal, revealed | Built, checked in desktop Chrome |
+| Storage in Postgres or local files, with every change saved whole or not at all | Built. `npm run storage` and `npm run flow` pass on both, against a Postgres 15 on the laptop |
+| Stopping the server saves the calls in progress | Built, tried once by hand in simulation |
 | Delete everything | Built, covered by `npm run flow` |
 | Region block, privacy pages, reports, photo review, `founder stats` | Built, covered by `npm run flow`; see step 4 for what is left |
 
@@ -37,7 +39,9 @@ laptop, in simulation (`next build`, then `npm run flow` against it).
 - **One photo**, no selfie or identity check.
 - **Payment is recorded by hand** (`founder credit`), refunds are credits.
 - **The pitch is read, not spoken; no email.** The founder tells people to open the app.
-- **Plain CSS**, and **local JSON files** instead of Supabase.
+- **Plain CSS**.
+- **Any Postgres**, not Supabase in particular, and **photos live in the database**, not a storage bucket:
+  one password to guard, and a photo is deleted together with its person. Fine for a few hundred people.
 
 ## Next: what stands between this and the first invited person
 
@@ -98,17 +102,23 @@ What running it for real changed:
 
 Nothing can be shared while it lives on a laptop.
 
-- **Database.** `server/store.mjs` and `server/intros.mjs` are the only modules that touch disk;
-  every caller goes through their exported functions. They are synchronous, so moving to Postgres
-  means making those functions async and awaiting them in `live.mjs`, `matchmaker.mjs`, the API
-  routes and `scripts/founder.mjs`. The plan named Supabase (Postgres + private storage); tables:
-  `users`, `sessions` (with transcript turns), `profiles`, `introductions`, `usage`. Photos go to a
-  private bucket, never a public URL. The daily-usage counter and the `active` call counter must
-  move to the database or the service must be pinned to one instance.
+- **Database: the code is done, the database itself is not chosen.** Create an empty Postgres and set
+  `DATABASE_URL`; the tables are made on first use, in their own schema (`wtw`), with row security on.
+  Supabase publishes the `public` schema over the web, so never move them there, and never add `wtw` to
+  its exposed schemas. Run `npm run storage` once against the new database **while it is still empty** (it
+  refuses to run otherwise, and cleans up after itself).
+  - Founder commands work on whichever database `DATABASE_URL` names, and say which at the top of the list.
+  - Connections to another machine are always encrypted and the certificate is checked. Supabase signs its
+    own, so download its certificate and add `?sslmode=verify-full&sslrootcert=/path/to/it.crt`. Not tried yet.
+  - Deleting a person removes them from the tables at once, but the provider's **backups** keep them until
+    the backups expire. Find out how long that is and say so on the privacy page.
+  - The daily count is shared through the database. The count of calls in progress is still in memory, so
+    the service must stay at one instance.
 - **Host.** It needs long-lived WebSockets. Cloud Run in the founder's existing project works
   (WebSockets supported, request timeout up to 60 minutes; set it above the 9-minute call) with
-  **max instances = 1** until the counters are shared. Give the service its own service account
-  with the Vertex AI User role instead of the founder's personal login. Set `HOST=0.0.0.0`,
+  **max instances = 1**, because calls in progress are counted in memory. During a deploy the old and new
+  versions can overlap briefly, so for a moment two calls could run instead of one. Give the service its own service account
+  with the Vertex AI User role instead of the founder's personal login. Set `HOST=0.0.0.0`, `DATABASE_URL`,
   `INVITE_ONLY=1`, `BASE_URL`, `FAKE_VOICE=0`. The `wtw_uid` cookie is
   `Secure` when the host sends `x-forwarded-proto: https` (Cloud Run does).
 - **Money safety before going public:** a budget alert on the GCP billing account, and keep
@@ -184,7 +194,8 @@ about the other person, only "open the app".
 - Consent is recorded once (`consentAt`) and re-stated aloud on later calls, not stored per call.
 - The recap is shown as text; the plan wanted it spoken and correctable by voice.
 - No text fallback for people who cannot speak aloud.
-- No unit tests or linter; `npm run flow` and `npx tsc --noEmit` are the safety net.
+- No unit tests or linter; `npm run flow`, `npm run storage` and `npx tsc --noEmit` are the safety net.
+- With files (not Postgres), a founder command and the running server can still overwrite each other's change.
 - Invite tokens never expire and are not single-use.
 - After a reveal the pair only has the same call link. How they stay in touch is undecided.
 

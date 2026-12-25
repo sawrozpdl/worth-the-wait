@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic';
 // Something went wrong and the person wants the founder to know. The server decides which introduction it is about.
 export async function POST(req: Request) {
   const uid = (await cookies()).get('wtw_uid')?.value || '';
-  if (!validUid(uid) || !userExists(uid)) return NextResponse.json({ ok: false }, { status: 401 });
+  if (!validUid(uid) || !(await userExists(uid))) return NextResponse.json({ ok: false }, { status: 401 });
   const body = await req.json().catch(() => ({}));
-  const ok = report(uid, body?.text, currentIntro(uid));
+  const ok = await report(uid, body?.text, await currentIntro(uid));
   return NextResponse.json({ ok }, { status: ok ? 200 : 400 });
 }

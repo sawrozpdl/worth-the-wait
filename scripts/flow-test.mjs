@@ -1,15 +1,19 @@
 // Walks two invited people through the whole stage-one flow against a simulated server:
 // invite -> two calls each -> photo -> propose -> approve -> yes/yes -> pay -> call -> reveal.
-// Needs its own data folder so it never touches real people:
+// Needs its own data folder, or its own empty database, so it never touches real people:
 //   DATA_DIR=/some/empty/dir FAKE_VOICE=1 INVITE_ONLY=1 DAILY_CALLS_TOTAL=50 MAX_CONCURRENT_CALLS=3 COUNTRY_HEADER=x-test-country PORT=3100 node server.mjs
 //   DATA_DIR=/some/empty/dir BASE=http://127.0.0.1:3100 node scripts/flow-test.mjs
+// For Postgres, give both commands DATABASE_URL=postgres://.../an_empty_database as well.
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
 import { WebSocket } from 'ws';
+import { listUsers, saveUser, exclusive, storageIs } from '../server/store.mjs';
+import { getIntro, saveIntro } from '../server/intros.mjs';
+import { listReports } from '../server/reports.mjs';
 
 const base = process.env.BASE || 'http://127.0.0.1:3100';
-if (!process.env.DATA_DIR) { console.error('Set DATA_DIR to the test server\'s data folder.'); process.exit(1); }
+if (!process.env.DATA_DIR && !process.env.DATABASE_URL) { console.error('Set DATA_DIR or DATABASE_URL to what the test server uses.'); process.exit(1); }
+if ((await listUsers()).length) { console.error(`There are already people in ${storageIs()}. Refusing to run.`); process.exit(1); }
+console.log(`Testing with ${storageIs()}`);
 const env = { ...process.env, FAKE_VOICE: '1', BASE_URL: base };
 const founder = (...a) => execFileSync('node', ['scripts/founder.mjs', ...a], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 let failed = 0;
@@ -62,12 +66,8 @@ function call(p, during) {
 }
 const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2000, 7)]);
 
-const file = (label) => { // the stored record, by the founder's label
-  const dir = path.join(process.env.DATA_DIR, 'users');
-  return fs.readdirSync(dir).map((f) => path.join(dir, f)).find((f) => JSON.parse(fs.readFileSync(f, 'utf8')).label === label);
-};
-const stored = (label) => JSON.parse(fs.readFileSync(file(label), 'utf8'));
-const edit = (label, change) => { const u = stored(label); change(u); fs.writeFileSync(file(label), JSON.stringify(u)); };
+const stored = async (label) => (await listUsers()).find((u) => u.label === label); // by the founder's label
+const edit = (label, change) => exclusive(async () => { const u = await stored(label); change(u); await saveUser(u); });
 
 const a = await join('flow-a'), b = await join('flow-b'), c = await join('flow-c');
 check('an invited person is let in', (await a.me()).invited === true);
@@ -76,7 +76,7 @@ await Promise.all([
   ...[a, b].map(async (p) => { await call(p); await call(p); }),
   call(c, () => fetch(base + '/api/me', { method: 'DELETE', headers: c.h })),
 ]);
-check('deleting everything mid-call keeps nothing from that call', !file('flow-c') && fs.readdirSync(path.join(process.env.DATA_DIR, 'users')).length === 3);
+check('deleting everything mid-call keeps nothing from that call', !(await stored('flow-c')) && (await listUsers()).length === 3);
 let ma = await a.me();
 check('two calls make a profile strong enough, but a photo is still needed', ma.needsPhoto && !ma.ready, JSON.stringify(ma));
 
@@ -84,25 +84,25 @@ check('two calls make a profile strong enough, but a photo is still needed', ma.
 const old = new Date(Date.now() - 3600e3).toISOString();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const breakLast = (status, tries = 1) => edit('flow-a', (u) => { u.profile = null; u.strength = 0; u.ready = false; Object.assign(u.sessions.at(-1), { status, tries, triedAt: old }); });
-breakLast('failed');
+await breakLast('failed');
 await a.me(); await wait(300);
-check('a failed write-up is tried again when the app is opened', stored('flow-a').sessions.at(-1).status === 'done' && (await a.me()).strength > 4);
-breakLast('processing');
+check('a failed write-up is tried again when the app is opened', (await stored('flow-a')).sessions.at(-1).status === 'done' && (await a.me()).strength > 4);
+await breakLast('processing');
 await a.me(); await wait(300);
-check('a write-up cut off by a restart is picked up again', stored('flow-a').sessions.at(-1).status === 'done');
-breakLast('processing', 3);
+check('a write-up cut off by a restart is picked up again', (await stored('flow-a')).sessions.at(-1).status === 'done');
+await breakLast('processing', 3);
 ma = await a.me();
-check('after three attempts it stops, and the person can still call', ma.lastFailed && ma.canCall && stored('flow-a').sessions.at(-1).status === 'failed');
+check('after three attempts it stops, and the person can still call', ma.lastFailed && ma.canCall && (await stored('flow-a')).sessions.at(-1).status === 'failed');
 const offline = execFileSync('node', ['scripts/founder.mjs', 'retry', 'flow-a'], { env: { ...env, FAKE_VOICE: '0', VERTEX_PROJECT: 'none', GOOGLE_APPLICATION_CREDENTIALS: '/nonexistent' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-check('a model failure keeps the transcript and says so', /failed/.test(offline) && stored('flow-a').sessions.at(-1).turns.length > 2, offline);
+check('a model failure keeps the transcript and says so', /failed/.test(offline) && (await stored('flow-a')).sessions.at(-1).turns.length > 2, offline);
 founder('retry', 'flow-a');
 ma = await a.me();
 check('the founder can retry by hand', ma.needsPhoto && !ma.lastFailed, JSON.stringify(ma));
-edit('flow-a', (u) => { u.profile.flags.possible_minor = true; u.ready = false; });
+await edit('flow-a', (u) => { u.profile.flags.possible_minor = true; u.ready = false; });
 ma = await a.me();
 check('someone who may be under 18 cannot call', !ma.canCall && ma.blockedReason === 'adults' && /MAYBE UNDER 18/.test(founder('people')));
 founder('adult', 'flow-a');
-check('until the founder clears it', (await a.me()).canCall && stored('flow-a').ready);
+check('until the founder clears it', (await a.me()).canCall && (await stored('flow-a')).ready);
 
 check('a non-image upload is refused', (await a.post('/api/photo', 'hello', 'image/jpeg')).status === 415);
 for (const p of [a, b]) await p.post('/api/photo', jpeg, 'image/jpeg');
@@ -111,7 +111,7 @@ check('with a photo the person is ready, and later calls are shorter', ma.ready 
 check('a member who travels keeps access', (await (await fetch(base + '/api/me', { headers: { ...a.h, ...from('FR') } })).json()).ready === true);
 
 check('two women who both want to meet men are never paired', /0 pairs judged/.test(founder('propose')));
-edit('flow-b', (u) => { u.profile.basics.gender.value = 'man'; u.profile.basics.seeking.value = 'women'; });
+await edit('flow-b', (u) => { u.profile.basics.gender.value = 'man'; u.profile.basics.seeking.value = 'women'; });
 const out = founder('propose');
 const id = (out.match(/\n([0-9a-f]{12})  proposed/) || [])[1];
 check('the founder gets a proposal', !!id, out);
@@ -119,13 +119,13 @@ check('a proposal is invisible to members', !(await a.me()).intro);
 const approves = () => { try { founder('approve', id); return true; } catch { return false; } };
 check('nothing is sent until the founder has looked at both photos', !approves());
 founder('photo', 'flow-a'); founder('photo', 'flow-b');
-const introFile = path.join(process.env.DATA_DIR, 'intros', id + '.json');
-const clean = fs.readFileSync(introFile, 'utf8');
-const refused = ['Alex would like you.', 'They live near Lisbon.', 'They are thirty-one.'].filter((bad) => {
-  const i = JSON.parse(clean); i.pitch[i.a] = bad; fs.writeFileSync(introFile, JSON.stringify(i));
-  return !approves();
-});
-fs.writeFileSync(introFile, clean);
+const clean = await getIntro(id);
+const refused = [];
+for (const bad of ['Alex would like you.', 'They live near Lisbon.', 'They are thirty-one.']) {
+  await saveIntro({ ...clean, pitch: { ...clean.pitch, [clean.a]: bad } });
+  if (!approves()) refused.push(bad);
+}
+await saveIntro(clean);
 check('a pitch with a name, city or exact age cannot be sent', refused.length === 3, refused.join(' '));
 founder('approve', id);
 ma = await a.me(); let mb = await b.me();
@@ -147,11 +147,10 @@ check('the call time and link appear', ma.intro.phase === 'call' && ma.intro.cal
 founder('schedule', id, 'https://meet.example.com/abc', new Date(Date.now() - 20 * 60e3).toISOString());
 ma = await a.me();
 check('after the call, each is asked about revealing and a debrief is due', ma.intro.phase === 'reveal_ask' && ma.debriefDue);
-const scheduled = fs.readFileSync(introFile, 'utf8');
-const days = (n) => { const i = JSON.parse(scheduled); i.call.at = new Date(Date.now() - n * 86400e3).toISOString(); fs.writeFileSync(introFile, JSON.stringify(i)); };
-days(4);
+const scheduled = await getIntro(id);
+await saveIntro({ ...scheduled, call: { ...scheduled.call, at: new Date(Date.now() - 4 * 86400e3).toISOString() } });
 check('an unanswered reveal closes after three days, showing nothing', (await a.me()).intro.phase === 'unrevealed' && !(await a.intro(id, 'reveal', 'yes')).ok);
-fs.writeFileSync(introFile, scheduled);
+await saveIntro(scheduled);
 await a.post('/api/report', JSON.stringify({ text: 'They were rude on the call.' }));
 const reports = founder('reports');
 check('a report reaches the founder, with who and which introduction', /They were rude/.test(reports) && reports.includes(id) && /flow-b/.test(reports) && /open report/.test(founder('people')));
@@ -165,25 +164,25 @@ ma = await a.me();
 const photo = await fetch(`${base}/api/photo?intro=${id}`, { headers: a.h });
 check('two yeses reveal the photo and first name', ma.intro.phase === 'revealed' && !!ma.intro.name && photo.status === 200
   && Buffer.from(await photo.arrayBuffer()).equals(jpeg), JSON.stringify(ma.intro));
-const revealed = fs.readFileSync(introFile, 'utf8');
+const revealed = await getIntro(id);
 founder('end', id);
 check('the founder can end an introduction, and the photo goes with it', (await a.me()).intro.phase === 'closed'
   && (await fetch(`${base}/api/photo?intro=${id}`, { headers: a.h })).status === 404);
-fs.writeFileSync(introFile, revealed);
+await saveIntro(revealed);
 const counted = founder('stats');
 check('the founder can see the five numbers', /both said yes\s+100%  \(1 of 1\)/.test(counted) && /calls that happened\s+100%/.test(counted), counted);
 await call(a);
 check('talking to the matchmaker afterwards counts as the debrief', (await a.me()).debriefDue === false);
-const left = stored('flow-a').credits;
+const left = (await stored('flow-a')).credits;
 check('one credit is left for the next introduction', left === 1, String(left));
 await a.intro(id, 'done');
 check('closing the introduction returns to the profile', !(await a.me()).intro);
 await fetch(base + '/api/me', { method: 'DELETE', headers: b.h });
 check('deleting your data signs you out', (await b.me()).invited === false);
-const rest = JSON.parse(fs.readFileSync(introFile, 'utf8'));
-check('and removes what was written about you', !Object.keys(rest.pitch).length && !rest.rationale && !Object.keys(rest.feedback).length && !file('flow-b'));
-check('without handing out a credit for a call that happened', stored('flow-a').credits === left);
+const rest = await getIntro(id);
+check('and removes what was written about you', !Object.keys(rest.pitch).length && !rest.rationale && !Object.keys(rest.feedback).length && !(await stored('flow-b')));
+check('without handing out a credit for a call that happened', (await stored('flow-a')).credits === left);
 await fetch(base + '/api/me', { method: 'DELETE', headers: a.h });
-check('the reports you wrote go too', fs.readdirSync(path.join(process.env.DATA_DIR, 'reports')).length === 0);
+check('the reports you wrote go too', (await listReports()).length === 0);
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);

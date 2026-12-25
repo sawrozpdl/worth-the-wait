@@ -62,16 +62,23 @@ export default function Home() {
   const [copied, setCopied] = useState(false);
   const [words, setWords] = useState('');     // a problem being reported
   const [thanks, setThanks] = useState(false);
+  const [away, setAway] = useState(false);    // the server is not answering
   const call = useRef<Call | null>(null);
   const freshTurn = useRef(true);
   const picker = useRef<HTMLInputElement>(null);
 
   const home = (m: Me): View => (!m.invited ? 'closed' : m.intro ? 'intro' : m.processing ? 'after' : m.calls > 0 ? 'profile' : 'arrive');
-  const load = useCallback(async () => {
-    const m: Me = await (await fetch('/api/me', { cache: 'no-store' })).json();
-    setMe(m);
-    return m;
-  }, []);
+  // Keeps asking until there is an answer, so one lost request never leaves anyone on a dead screen.
+  const asking = useRef<Promise<Me> | null>(null);
+  const load = useCallback(() => (asking.current ||= (async () => {
+    for (let wait = 1500; ; wait = Math.min(wait * 2, 15000)) {
+      const res = await fetch('/api/me', { cache: 'no-store' }).catch(() => null);
+      const m: Me | null = res?.ok ? await res.json().catch(() => null) : null;
+      if (m) { setAway(false); setMe(m); return m; }
+      setAway(true);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  })().finally(() => { asking.current = null; })), []);
 
   useEffect(() => {
     const q = new URLSearchParams(location.search);
@@ -153,7 +160,8 @@ export default function Home() {
   const start = () => (me?.hasConsent ? begin() : setView('consent'));
 
   const forget = async () => {
-    await fetch('/api/me', { method: 'DELETE' });
+    const res = await fetch('/api/me', { method: 'DELETE' }).catch(() => null);
+    if (!res?.ok) { setProblem('I couldn\u2019t confirm that everything was deleted. Please try again in a minute.'); return; }
     const m = await load();
     setProblem(''); setView(home(m));
   };
@@ -219,6 +227,10 @@ export default function Home() {
         small={view === 'profile' || view === 'report' || view === 'consent' || view === 'intro'}
         pair={view === 'intro' && intro ? APART[intro.phase] ?? 1 : undefined}
       />
+
+      {view === 'loading' && away && (
+        <div className="screen"><p className="notice" role="status">I can&rsquo;t connect right now. I&rsquo;ll keep trying.</p></div>
+      )}
 
       {view === 'closed' && (
         <section className="screen">

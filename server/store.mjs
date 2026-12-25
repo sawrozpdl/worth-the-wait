@@ -1,78 +1,84 @@
-// Local JSON store for the test stage. One file per person under data/users.
-// Replace with Postgres once sign-in exists; every caller goes through these functions.
-import fs from 'node:fs';
-import path from 'node:path';
+// People, photos, introductions, reports and daily usage. Every read and write goes through here, to
+// Postgres when DATABASE_URL is set and to local files when it is not.
+// To change something: read it, change it and save it inside one `exclusive(...)`. Anything read outside
+// may be out of date by the time it is saved, and saving it would undo somebody else's change.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { cfg } from './config.mjs';
+import * as files from './files.mjs';
+import * as postgres from './postgres.mjs';
 
-const DIR = process.env.DATA_DIR || path.join(process.cwd(), 'data');
-const USERS = path.join(DIR, 'users');
-const PHOTOS = path.join(DIR, 'photos');
-const USAGE = path.join(DIR, 'usage.json');
+// Read lazily: Next loads .env files after this module is imported.
+const db = () => {
+  if (process.env.DATABASE_URL) return postgres;
+  // Cloud Run's disk is memory that vanishes with the instance: every profile would be lost without a word.
+  if (process.env.K_SERVICE) throw new Error('Set DATABASE_URL: files do not survive on Cloud Run.');
+  return files;
+};
+export const storageIs = () => db().where();
+
+const holding = new AsyncLocalStorage();
+/**
+ * Run a change with nobody else changing anything meanwhile. Calls inside calls are fine. Keep it short:
+ * never wait for a model in here, and never start something that outlives it.
+ * @template T
+ * @param {() => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+export const exclusive = (fn) => (holding.getStore() ? fn() : db().alone(() => holding.run(true, fn)));
+
 const UID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 export const validUid = (uid) => typeof uid === 'string' && UID.test(uid);
 
-export function readJson(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
-}
-export function writeJson(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = file + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
-  fs.renameSync(tmp, file);
-}
-
-export function getUser(uid) {
+const filled = (uid, doc) => ({
+  uid, createdAt: new Date().toISOString(), consentAt: null,
+  profile: null, strength: 0, ready: false, missing: [], voiceSeconds: 0, sessions: [],
+  label: '', invite: null, credits: 0, photoAt: null, ...doc,
+});
+/** The person's record, or a blank one if there is none yet. */
+export async function getUser(uid) {
   if (!validUid(uid)) throw new Error('bad uid');
-  const blank = {
-    uid, createdAt: new Date().toISOString(), consentAt: null,
-    profile: null, strength: 0, ready: false, missing: [], voiceSeconds: 0, sessions: [],
-    label: '', invite: null, credits: 0, photoAt: null,
-  };
-  return { ...blank, ...readJson(path.join(USERS, uid + '.json'), {}) };
+  return filled(uid, await db().get('users', uid));
 }
-export const userExists = (uid) => validUid(uid) && fs.existsSync(path.join(USERS, uid + '.json'));
-export function listUsers() {
-  let files = [];
-  try { files = fs.readdirSync(USERS); } catch {}
-  return files.filter((f) => f.endsWith('.json') && validUid(f.slice(0, -5))).map((f) => getUser(f.slice(0, -5)));
+export const userExists = async (uid) => validUid(uid) && !!(await db().get('users', uid));
+export const listUsers = async () => (await db().list('users')).map((u) => filled(u.uid, u))
+  .sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+export async function findByInvite(token) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
+  const u = await db().byInvite(token);
+  return u && filled(u.uid, u);
 }
-export const findByInvite = (token) =>
-  (typeof token === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(token) && listUsers().find((u) => u.invite === token)) || null;
+export const saveUser = (user) => db().put('users', user.uid, user);
+export const deleteUser = (uid) => exclusive(async () => {
+  if (!validUid(uid)) return;
+  await db().dropPhoto(uid);
+  await db().drop('users', uid);
+});
 
 // One photo per person, re-encoded by the browser (which also strips location data). Never served
 // to anyone else until both people in an introduction have agreed to reveal.
-export const photoPath = (uid) => (validUid(uid) ? path.join(PHOTOS, uid + '.jpg') : null);
-export const hasPhoto = (uid) => validUid(uid) && fs.existsSync(photoPath(uid));
+export const hasPhoto = (user) => !!user.photoAt;
 /** Has the founder looked at the photo that is there now? Nobody else sees it before that. */
-export const photoChecked = (user) => hasPhoto(user.uid) && !!user.photoSeenAt && user.photoSeenAt >= (user.photoAt || '');
-export function savePhoto(uid, buf) {
-  fs.mkdirSync(PHOTOS, { recursive: true });
-  fs.writeFileSync(photoPath(uid), buf);
-}
-export function saveUser(user) {
-  writeJson(path.join(USERS, user.uid + '.json'), user);
-}
-export function deleteUser(uid) {
-  if (!validUid(uid)) return;
-  fs.rmSync(path.join(USERS, uid + '.json'), { force: true });
-  fs.rmSync(photoPath(uid), { force: true });
-}
+export const photoChecked = (user) => hasPhoto(user) && !!user.photoSeenAt && user.photoSeenAt >= user.photoAt;
+export const readPhoto = async (uid) => (validUid(uid) ? db().getPhoto(uid) : null);
+export const savePhoto = (uid, buf) => exclusive(async () => {
+  const user = await getUser(uid);
+  await db().putPhoto(uid, buf);
+  await saveUser({ ...user, photoAt: new Date().toISOString(), photoSeenAt: null });
+});
+export const removePhoto = (uid) => exclusive(async () => {
+  await saveUser({ ...(await getUser(uid)), photoAt: null, photoSeenAt: null });
+  await db().dropPhoto(uid);
+});
+
+// Introductions and reports: what they mean is in intros.mjs and reports.mjs.
+export const readDoc = (kind, id) => db().get(kind, id);
+export const listDocs = (kind) => db().list(kind);
+export const saveDoc = (kind, doc) => db().put(kind, doc.id, doc);
+export const dropDoc = (kind, id) => db().drop(kind, id);
 
 const today = () => new Date().toISOString().slice(0, 10);
-
-export function usageToday(uid) {
-  const day = readJson(USAGE, {})[today()] || { total: 0, users: {} };
-  return { total: day.total, mine: day.users[uid] || 0 };
-}
-export function bumpUsage(uid) {
-  const d = today();
-  const all = readJson(USAGE, {});
-  const day = all[d] || { total: 0, users: {} };
-  day.total += 1;
-  day.users[uid] = (day.users[uid] || 0) + 1;
-  writeJson(USAGE, { [d]: day }); // only today is kept
-}
+export const usageToday = (uid) => db().usageOn(today(), uid);
+export const bumpUsage = (uid) => exclusive(() => db().bump(today(), uid));
 
 /** How long this person's next call may run. Once they are ready for matching, calls are short catch-ups. */
 export function callSeconds(user) {
@@ -81,9 +87,9 @@ export function callSeconds(user) {
 }
 
 /** Why this person cannot start a call right now, or null if they can. */
-export function blockedReason(user) {
+export async function blockedReason(user) {
   const c = cfg();
-  const u = usageToday(user.uid);
+  const u = await usageToday(user.uid);
   if (user.profile?.flags?.possible_minor) return 'adults';
   if (u.mine >= c.dailyPerUser || u.total >= c.dailyTotal) return 'daily';
   if (user.voiceSeconds >= c.userBudgetSeconds) return 'budget';

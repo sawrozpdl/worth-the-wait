@@ -54,6 +54,7 @@ went.
 npx tsc --noEmit
 npm run smoke        # one simulated call through the running dev server
 npm run flow         # the whole flow, against a separate simulated server (see the file header)
+npm run storage      # storage alone, on files or an empty Postgres (see the file header)
 npm run writeups     # real profile write-ups on made-up transcripts (text only, about 10 cents)
 npm run handshake    # proves Vertex access without sending audio
 ```

@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 // browser" carries it across; ?here=1 means they chose to stay.
 export async function GET(req: Request, ctx: { params: Promise<{ token: string }> }) {
   const { token } = await ctx.params;
-  const user = findByInvite(token);
+  const user = await findByInvite(token);
   const host = req.headers.get('host') || new URL(req.url).host;
   const proto = req.headers.get('x-forwarded-proto') || 'http';
   const stay = new URL(req.url).searchParams.get('here') === '1';

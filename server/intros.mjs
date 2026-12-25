@@ -1,12 +1,9 @@
 // Introductions: one pair, proposed by the model, approved by the founder, then walked through
-// pitch -> both yes -> both paid -> blind call -> reveal. One JSON file each under data/intros.
-import fs from 'node:fs';
-import path from 'node:path';
+// pitch -> both yes -> both paid -> blind call -> reveal.
 import crypto from 'node:crypto';
 import { cfg } from './config.mjs';
-import { getUser, saveUser, userExists, readJson, writeJson } from './store.mjs';
+import { getUser, saveUser, userExists, exclusive, readDoc, listDocs, saveDoc, dropDoc } from './store.mjs';
 
-const DIR = path.join(process.env.DATA_DIR || path.join(process.cwd(), 'data'), 'intros');
 const ID = /^[0-9a-f]{12}$/;
 const DECIDE_MS = 48 * 3600 * 1000;   // time to answer a pitch
 const CALL_MS = 15 * 60 * 1000;       // after this the call counts as over
@@ -14,15 +11,10 @@ const REVEAL_MS = 72 * 3600 * 1000;   // time after the call to answer the revea
 const SETTLED_MS = 14 * 24 * 3600 * 1000; // after a reveal, how long before they may be introduced to someone else
 
 export const validIntroId = (id) => typeof id === 'string' && ID.test(id);
-export const getIntro = (id) => (validIntroId(id) ? readJson(path.join(DIR, id + '.json'), null) : null);
-export const saveIntro = (intro) => writeJson(path.join(DIR, intro.id + '.json'), intro);
-export const dropIntro = (id) => validIntroId(id) && fs.rmSync(path.join(DIR, id + '.json'), { force: true });
-export function listIntros() {
-  let files = [];
-  try { files = fs.readdirSync(DIR); } catch {}
-  return files.filter((f) => f.endsWith('.json')).map((f) => getIntro(f.slice(0, -5))).filter(Boolean)
-    .sort((x, y) => x.createdAt.localeCompare(y.createdAt));
-}
+export const getIntro = (id) => (validIntroId(id) ? readDoc('intros', id) : Promise.resolve(null));
+export const saveIntro = (intro) => saveDoc('intros', intro);
+export const dropIntro = (id) => dropDoc('intros', id);
+export const listIntros = async () => (await listDocs('intros')).sort((x, y) => x.createdAt.localeCompare(y.createdAt));
 export function newIntro(a, b, fields) {
   return {
     id: crypto.randomBytes(6).toString('hex'), a, b, createdAt: new Date().toISOString(),
@@ -60,21 +52,22 @@ export function phaseFor(intro, uid, now = Date.now()) {
 
 const FINISHED = ['gone', 'passed', 'unrevealed', 'revealed', 'cancelled', 'closed'];
 /** The introduction to show: one that needs something from them before one that is only waiting to be closed. */
-export function currentIntro(uid) {
-  const mine = listIntros().filter((i) => phaseFor(i, uid) !== 'gone');
+export async function currentIntro(uid) {
+  const mine = (await listIntros()).filter((i) => phaseFor(i, uid) !== 'gone');
   return mine.find((i) => !FINISHED.includes(phaseFor(i, uid))) || mine.at(-1) || null;
 }
 /** Someone with an introduction in progress is not offered to anyone else. */
-export const isBusy = (uid, now = Date.now()) => listIntros().some((i) => {
+export const busyIn = (intros, uid, now = Date.now()) => intros.some((i) => {
   const phase = phaseFor(i, uid, now);
   if (phase === 'revealed') return now < new Date(i.call.at).getTime() + SETTLED_MS;
   return !FINISHED.includes(phase);
 });
+export const isBusy = async (uid) => busyIn(await listIntros(), uid);
 /** Were these two ever actually introduced? A proposal the founder has not sent does not count. */
-export const metBefore = (a, b) => listIntros().some((i) => i.status !== 'proposed' && involves(i, a) && involves(i, b));
+export const metBefore = (intros, a, b) => intros.some((i) => i.status !== 'proposed' && involves(i, a) && involves(i, b));
 
 /** What the browser is allowed to know. The other person's name appears only after a mutual reveal. */
-export function viewFor(intro, uid) {
+export async function viewFor(intro, uid) {
   const phase = phaseFor(intro, uid);
   const v = { id: intro.id, phase };
   if (phase === 'pitch') {
@@ -85,76 +78,83 @@ export function viewFor(intro, uid) {
   if (phase === 'call' || phase === 'revealed') { v.callAt = intro.call.at; v.callUrl = intro.call.url; }
   if (phase === 'reveal_ask') v.decideBy = new Date(new Date(intro.call.at).getTime() + CALL_MS + REVEAL_MS).toISOString();
   if (phase === 'revealed') {
-    const other = getUser(otherOf(intro, uid));
+    const other = await getUser(otherOf(intro, uid));
     v.name = other.profile?.basics?.first_name?.value || '';
   }
   return v;
 }
 
-/** Spend one credit per person on a mutual yes. $3 buys two credits. */
-export function settle(intro) {
-  if (intro.status !== 'pitched' || intro.answers[intro.a] !== 'yes' || intro.answers[intro.b] !== 'yes') return intro;
-  for (const uid of [intro.a, intro.b]) {
-    if (intro.paid[uid] || !userExists(uid)) continue;
-    const u = getUser(uid);
-    if (u.credits > 0) { u.credits -= 1; saveUser(u); intro.paid[uid] = true; }
-  }
-  return intro;
-}
-export function settleAllFor(uid) {
-  for (const i of listIntros()) if (involves(i, uid)) saveIntro(settle(i));
-}
+// Everything below changes something. Each works on the record as it is at that moment, not on one read earlier.
+const change = (id, fn) => exclusive(async () => {
+  const intro = await getIntro(id);
+  return intro ? fn(intro) : false;
+});
 
-export function answer(intro, uid, value) {
+/** Spend one credit per person on a mutual yes. $3 buys two credits. */
+async function settle(intro) {
+  if (intro.status !== 'pitched' || intro.answers[intro.a] !== 'yes' || intro.answers[intro.b] !== 'yes') return;
+  for (const uid of [intro.a, intro.b]) {
+    if (intro.paid[uid] || !(await userExists(uid))) continue;
+    const u = await getUser(uid);
+    if (u.credits > 0) { u.credits -= 1; await saveUser(u); intro.paid[uid] = true; }
+  }
+}
+export const settleAllFor = (uid) => exclusive(async () => {
+  for (const i of await listIntros()) if (involves(i, uid)) { await settle(i); await saveIntro(i); }
+});
+
+export const answer = (id, uid, value) => change(id, async (intro) => {
   if (phaseFor(intro, uid) !== 'pitch') return false;
   intro.answers[uid] = value;
-  saveIntro(settle(intro));
+  await settle(intro);
+  await saveIntro(intro);
   return true;
-}
-export function reveal(intro, uid, value) {
+});
+export const reveal = (id, uid, value) => change(id, async (intro) => {
   if (phaseFor(intro, uid) !== 'reveal_ask') return false;
   intro.reveal[uid] = value;
-  saveIntro(intro);
+  await saveIntro(intro);
   return true;
-}
-export function acknowledge(intro, uid) {
+});
+export const acknowledge = (id, uid) => change(id, async (intro) => {
   if (!['passed', 'unrevealed', 'revealed', 'cancelled', 'closed'].includes(phaseFor(intro, uid))) return false;
   intro.ack[uid] = true;
-  saveIntro(intro);
+  await saveIntro(intro);
   return true;
-}
+});
 /** Founder: stop an introduction and give back any credit that was spent on it. */
-export function cancel(intro) {
+export const cancel = (id) => change(id, async (intro) => {
   if (intro.paid[intro.a] && intro.paid[intro.b]) intro.bothPaid = true; // kept for `founder stats`
   for (const uid of [intro.a, intro.b]) {
-    if (intro.paid[uid] && userExists(uid)) { const u = getUser(uid); u.credits += 1; saveUser(u); }
+    if (intro.paid[uid] && await userExists(uid)) { const u = await getUser(uid); u.credits += 1; await saveUser(u); }
   }
   intro.paid = {};
   intro.status = 'cancelled';
-  saveIntro(intro);
-}
+  await saveIntro(intro);
+  return true;
+});
 export const callOver = (intro, now = Date.now()) => !!intro.call && now > new Date(intro.call.at).getTime() + CALL_MS;
 /** Close an introduction for both people without returning credits. Nothing about the other is shown any more. */
-export function end(intro) {
+export const end = (id) => change(id, async (intro) => {
   intro.status = 'ended';
-  saveIntro(intro);
-}
+  await saveIntro(intro);
+  return true;
+});
 /** When someone deletes their data, anything in progress with them ends for the other person too. */
-export function withdraw(uid) {
-  for (const i of listIntros()) {
+export const withdraw = (uid) => exclusive(async () => {
+  for (const i of await listIntros()) {
     if (!involves(i, uid)) continue;
-    if (i.status === 'proposed') { dropIntro(i.id); continue; }
-    if (i.status === 'pitched' && callOver(i)) end(i); else if (i.status === 'pitched') cancel(i);
+    if (i.status === 'proposed') { await dropIntro(i.id); continue; }
+    if (i.status === 'pitched') await (callOver(i) ? end(i.id) : cancel(i.id));
     // What was written about them, and what they said, goes too. Only the bare yes/no record is left.
-    Object.assign(i, { pitch: {}, rationale: '', risks: '', feedback: {} });
-    saveIntro(i);
+    await saveIntro({ ...(await getIntro(i.id)), pitch: {}, rationale: '', risks: '', feedback: {} });
   }
-}
+});
 /** May `viewer` see the photo of the other person in this introduction? */
 export const maysee = (intro, viewer) => phaseFor(intro, viewer) === 'revealed';
 
 /** The introduction this person has had a call for and not yet talked to the matchmaker about. */
-export function debriefDue(uid, now = Date.now()) {
-  return listIntros().find((i) => involves(i, uid) && i.status === 'pitched' && i.call
+export async function debriefDue(uid, now = Date.now()) {
+  return (await listIntros()).find((i) => involves(i, uid) && i.status === 'pitched' && i.call
     && now > new Date(i.call.at).getTime() + CALL_MS && !i.debrief[uid]) || null;
 }

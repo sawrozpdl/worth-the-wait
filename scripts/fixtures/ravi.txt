@@ -1,0 +1,20 @@
+# about: 36, man, Kathmandu, seeks women, will not move because he looks after his mother
+# expect: {"ready": true, "first_name": "ravi", "age": "36", "intent": "long_term"}
+AI: Hello, I'm the Worth the Wait matchmaker. I'm an AI, this call is transcribed to build your profile, and the audio isn't kept. May I go on?
+YOU: Yes, please, of course.
+AI: What shall I call you?
+YOU: Ravi. I am thirty six. I live in Kathmandu.
+AI: What keeps you there?
+YOU: My mother. My father passed and I am the only son, so I live with her, upstairs downstairs. I will not move from here, I should be honest about that.
+AI: Thank you for saying so. Who are you hoping to meet?
+YOU: I am a man looking for a woman, for marriage. Someone who would live here in the valley, or already lives here. I can't do the long distance, I tried it and it was only typing.
+AI: What did that teach you?
+YOU: That I need to eat dinner with a person. The small things. She was in Sydney, we were always saying good morning and good night at the wrong time.
+AI: What's a good day for you?
+YOU: Tea on the roof, then work, I do maps, I make maps for trekking companies. Evening I play the tabla badly. Saturday I walk to Shivapuri.
+AI: What could you not live with?
+YOU: Someone who is unkind to my mother. And always being on the phone.
+AI: And what draws you to someone?
+YOU: A person who reads. Who can sit without talking. And who laughs at herself.
+AI: What matters most to you?
+YOU: Duty, but not the heavy kind. Taking care of people because you like them.

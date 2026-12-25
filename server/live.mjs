@@ -6,9 +6,9 @@ import { WebSocket } from 'ws';
 import { GoogleAuth } from 'google-auth-library';
 import { cfg } from './config.mjs';
 import { getUser, saveUser, validUid, userExists, blockedReason, bumpUsage } from './store.mjs';
-import { debriefDue, getIntro, saveIntro } from './intros.mjs';
+import { debriefDue } from './intros.mjs';
 import { systemPrompt, CUE_GREET, CUE_WIND_DOWN } from './persona.mjs';
-import { extractAfterCall } from './extract.mjs';
+import { writeUp } from './writeup.mjs';
 
 const IN_MIME = 'audio/pcm;rate=16000'; // what the browser sends: 16 kHz signed 16-bit mono
 let active = 0;
@@ -156,28 +156,17 @@ export async function handleLive(ws, req) {
 
     const spoke = s.turns.filter((t) => t.who === 'you').length;
     const worthReading = s.ready && spoke >= 2;
-    if (s.ready) {
+    if (s.ready && userExists(uid)) { // unless they deleted everything mid-call
       const fresh = getUser(uid);
       fresh.voiceSeconds += c.fake ? 0 : seconds;
       fresh.sessions.push({
         id: s.id, startedAt: new Date(s.startedAt).toISOString(), seconds, endReason: reason,
         simulated: c.fake, usage: s.usage, turns: s.turns, status: worthReading ? 'processing' : 'done',
+        ...(debrief ? { debriefFor: debrief.id } : {}),
       });
       saveUser(fresh);
       if (worthReading) {
-        extractAfterCall(fresh, s.turns).then((r) => {
-          const u = getUser(uid);
-          Object.assign(u, { profile: r.profile, strength: r.strength, ready: r.ready, missing: r.missing });
-          u.sessions.find((x) => x.id === s.id).status = 'done';
-          saveUser(u);
-          const intro = debrief && getIntro(debrief.id);
-          if (intro) { intro.debrief[uid] = s.id; intro.feedback[uid] = r.feedback || ''; saveIntro(intro); }
-        }).catch((err) => {
-          console.error(`[call ${s.id.slice(0, 8)}] ${err.message}`);
-          const u = getUser(uid);
-          u.sessions.find((x) => x.id === s.id).status = 'failed';
-          saveUser(u);
-        });
+        writeUp(uid);
       }
     }
     send({ type: 'ended', reason, learned: worthReading });

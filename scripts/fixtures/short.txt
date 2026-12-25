@@ -1,0 +1,8 @@
+# about: hangs up almost at once; the AI's guess about age must not become a fact
+# expect: {"ready": false, "unknown": ["age", "gender", "seeking", "intent", "distance_openness"]}
+AI: Hi, I'm an AI matchmaker for Worth the Wait. The call is transcribed to build your profile and the audio isn't kept. Is that okay?
+YOU: Yeah okay.
+AI: You sound like you're in your early thirties and ready to settle down. What's your name?
+YOU: Uh, Chris. Hang on, someone's at the door, I'll have to call back.
+AI: Of course, Chris. Call any time.
+YOU: Thanks, bye.

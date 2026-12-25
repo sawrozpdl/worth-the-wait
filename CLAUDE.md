@@ -47,10 +47,11 @@ server/config.mjs       settings read from env, including every spending guard
 server/store.mjs        people, photos, daily usage (file store; the seam for a real database)
 server/live.mjs         the voice relay: browser <-> here <-> Vertex AI Live; also the simulator
 server/persona.mjs      what the matchmaker is told: first call, follow-up, debrief
-server/extract.mjs      transcript -> structured profile, strength score, readiness
+server/extract.mjs      transcript -> structured profile, strength score, readiness; checks every quote
+server/writeup.mjs      runs the write-up after a call, and again if it failed or was cut off
 server/model.mjs        one JSON-returning text-model call (Vertex REST)
 server/intros.mjs       introductions: phases, privacy gate, credits, cancel, debrief
-server/matchmaker.mjs   proposes pairs and writes both pitches for the founder to approve
+server/matchmaker.mjs   proposes pairs, then writes both pitches (without names or private facts)
 app/page.tsx            the whole client: one state machine over the screens
 app/Orb.tsx             the Ember orb (one orb = you; two = an introduction)
 app/api/me              who am I + everything the client needs to render
@@ -61,6 +62,7 @@ lib/voice.ts            mic capture, WebSocket, playback, level meter
 public/capture-worklet.js   resamples the mic to 16 kHz PCM
 scripts/founder.mjs     the founder's command line (invite, propose, approve, credit, schedule...)
 scripts/flow-test.mjs   end-to-end check of the whole flow against a simulated server
+scripts/writeup-check.mjs   real write-ups on the made-up transcripts in scripts/fixtures
 scripts/relay-smoke.mjs one simulated call through a running dev server
 scripts/vertex-handshake.mjs  proves Vertex Live access without sending audio
 design/                 the four original design prototypes; Ember was chosen
@@ -73,6 +75,7 @@ npm run dev         app on http://127.0.0.1:3000 (simulated voice unless FAKE_VO
 npm run founder     founder tools; run with no arguments for the list
 npm run smoke       one simulated call through the running dev server
 npm run flow        full flow test; needs its own server and DATA_DIR (see the file header)
+npm run writeups    real text model on made-up transcripts, no voice, about 10 cents; run after prompt changes
 npm run handshake   real Vertex session open/close, no audio, effectively free
 npx tsc --noEmit    type check (there is no linter and no unit-test runner yet)
 ```
@@ -88,7 +91,8 @@ under `app/` hot-reload.
   resumption makes Google cache the audio. Calls are capped at 540 s. A first conversation is
   therefore two calls. Revisit only with the founder.
 - **Simulation fakes everything**, not only voice: the profile write-up and pair proposals are canned
-  when `FAKE_VOICE=1`. Real extraction and real proposals have had almost no testing.
+  when `FAKE_VOICE=1`. Real extraction and proposals
+  have only been run on made-up people; `npm run writeups` is how.
 - **The file store is synchronous and single-process.** `active` call counting in `live.mjs` is in
   memory. Running more than one server instance breaks both.
 - **Cookies:** identity is the `wtw_uid` cookie (`SameSite=Lax` so an invite link opened from a chat

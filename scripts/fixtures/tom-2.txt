@@ -1,0 +1,12 @@
+# about: Tom's follow-up; he has moved to Kingston, and says how far he would go
+# expect: {"after": "tom", "ready": true, "first_name": "tom", "location": "kingston", "location_not": "ottawa"}
+AI: Hi Tom, good to hear you again. Just a reminder that this is transcribed like last time. How is the garage?
+YOU: Ha, packed in boxes. I actually moved, I'm in Kingston now, I got a job at a school here so I left Ottawa in, uh, two weeks ago.
+AI: How does it feel?
+YOU: Good. Quiet. I'm by the water, so the canoe's happy. I don't know anyone yet though.
+AI: How far would you travel for the right person?
+YOU: Anywhere you can get to on a train on a Friday night. Toronto, Montreal, that's nothing. And I'd move again eventually, I'm not precious about it, as long as there's a school that wants me.
+AI: What do you do when you and someone disagree?
+YOU: I go for a walk first, like twenty minutes, and I tell them that's what I'm doing, and then I come back and talk. I don't smoke, I don't really drink, so walking's my thing.
+AI: What matters most to you these days?
+YOU: Showing up. If I say I'm coming Saturday I'm there Saturday. My dad wasn't like that.

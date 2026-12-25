@@ -1,0 +1,20 @@
+# about: 41, man, Chicago, seeks women, does not want children, smokes sometimes
+# expect: {"ready": true, "first_name": "dan", "age": "41", "intent": "long_term"}
+AI: Hi, I'm an AI matchmaker for Worth the Wait. We transcribe calls to build your profile, and we don't keep the audio. Is that all right?
+YOU: Yeah, go for it.
+AI: Who am I talking to?
+YOU: Dan. Forty one. Chicago, born and raised.
+AI: Who are you hoping to meet, Dan?
+YOU: A woman. I'm a guy, divorced, two years now. I want a partner, long term, but I'm not gonna have kids. I had the vasectomy, that's settled.
+AI: How far would you go for the right person?
+YOU: I'd fly for somebody. I run a bar, so I'm stuck here most weekends, but she could come here, or we'd figure it out. I'd consider moving in a couple of years when the lease is up.
+AI: What did your marriage teach you?
+YOU: That being fun isn't the same as being there. I was at work every night. I hired a manager this year, that's me learning.
+AI: What does a good day off look like?
+YOU: Records, late breakfast, a long walk by the lake, I'll have a cigarette, I know, I only do it on days off. Then a movie, a real theatre.
+AI: What could you not live with?
+YOU: Somebody keeping score. And somebody who secretly thinks I'll change my mind about kids.
+AI: What draws you to someone?
+YOU: Someone with her own life. I like a woman who's busy. And wit, she's gotta be quicker than me.
+AI: What matters most to you?
+YOU: Loyalty. My staff have been with me eleven years. I'm still friends with my ex-wife's brother.

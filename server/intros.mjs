@@ -56,7 +56,8 @@ export const currentIntro = (uid) => listIntros().find((i) => phaseFor(i, uid) !
 /** Someone with an introduction in progress is not offered to anyone else. */
 export const isBusy = (uid) => listIntros().some((i) =>
   involves(i, uid) && i.status === 'pitched' && !['gone', 'passed', 'unrevealed'].includes(phaseFor(i, uid)) && !i.ack[uid]);
-export const metBefore = (a, b) => listIntros().some((i) => involves(i, a) && involves(i, b));
+/** Were these two ever actually introduced? A proposal the founder has not sent does not count. */
+export const metBefore = (a, b) => listIntros().some((i) => i.status !== 'proposed' && involves(i, a) && involves(i, b));
 
 /** What the browser is allowed to know. The other person's name appears only after a mutual reveal. */
 export function viewFor(intro, uid) {

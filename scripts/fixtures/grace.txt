@@ -1,0 +1,20 @@
+# about: 29, woman, Austin, seeks women, long-term, big on faith and routine
+# expect: {"ready": true, "first_name": "grace", "age": "29", "intent": "long_term"}
+AI: Hi there, I'm Worth the Wait's matchmaker, and I'm an AI. This is transcribed so I can build your profile, and the audio isn't stored. Okay to go on?
+YOU: Yes ma'am. Or, yes, whatever you are.
+AI: I'll take it. What's your name?
+YOU: Grace. I'm twenty nine, I'm in Austin, Texas.
+AI: Who are you hoping to meet, Grace?
+YOU: A woman. I'm a lesbian, came out at twenty four, which in my family was a whole thing, but we're good now.
+AI: What kind of relationship are you looking for?
+YOU: A wife, eventually. I'm not in a rush but I'm not messing around either.
+AI: How far would you go for her?
+YOU: I'd do long distance for a while if there's an end date. I'd fly anywhere in the States. Moving, maybe, if it's somewhere I can drive to a trailhead.
+AI: What's an ordinary good day?
+YOU: Up at five thirty, run, coffee, quiet. I'm a morning person to a fault. Church on Sundays, it's a really welcoming one, and that matters to me a lot, I still have my faith.
+AI: What did you learn from your last relationship?
+YOU: That I over give and then I get resentful and I don't say it till I'm mad. I'm working on asking for things earlier.
+AI: What could you not live with?
+YOU: Somebody who makes fun of me for believing. They don't have to believe it, but they can't roll their eyes at it. And heavy drinking, I grew up around that.
+AI: And what draws you in?
+YOU: Curiosity. Somebody who asks a second question. And, like, strong hands, somebody who fixes things, I don't know why.

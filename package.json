@@ -9,7 +9,8 @@
     "smoke": "node scripts/relay-smoke.mjs",
     "handshake": "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-$HOME/.config/worththewait/system-ca.pem} node scripts/vertex-handshake.mjs",
     "founder": "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-$HOME/.config/worththewait/system-ca.pem} node scripts/founder.mjs",
-    "flow": "node scripts/flow-test.mjs"
+    "flow": "node scripts/flow-test.mjs",
+    "writeups": "NODE_EXTRA_CA_CERTS=${NODE_EXTRA_CA_CERTS:-$HOME/.config/worththewait/system-ca.pem} node scripts/writeup-check.mjs"
   },
   "dependencies": {
     "google-auth-library": "^9.15.0",

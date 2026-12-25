@@ -1,0 +1,22 @@
+# about: 38, woman, Singapore, seeks men, does not want children, open to moving abroad
+# expect: {"ready": true, "first_name": "priya", "age": "38", "intent": "long_term"}
+AI: Hello, I'm Worth the Wait's matchmaker, an AI. The call is transcribed for your profile and the audio isn't kept. Shall we go on?
+YOU: Yes, okay.
+AI: What's your name?
+YOU: Priya. I'm thirty eight, in Singapore at the moment.
+AI: At the moment?
+YOU: I'm an auditor for shipping lines, they move me. My contract ends next year and I'd happily go somewhere new, the States, Europe, I'm not attached.
+AI: So distance isn't a worry.
+YOU: Not at all. I'd move for the right person. I've moved for worse reasons.
+AI: Who is the right person?
+YOU: A man, around my age or older, I'd say up to fifty. I'm a woman who knows what she wants, it's a long relationship, no children. I've never wanted them and I'm tired of explaining it.
+AI: What did past relationships teach you?
+YOU: That I disappear into work when I'm unhappy. My last partner found out I was unhappy from my calendar.
+AI: What does a good day look like?
+YOU: A late start. A film in the afternoon, by myself or with someone who doesn't talk through it. Dinner somewhere noisy.
+AI: What could you not live with?
+YOU: Being needed every minute. And dishonesty about money, I'm an auditor, I will find out.
+AI: What draws you to someone?
+YOU: Someone quick. Who has their own thing going on, and who's nice to come home to.
+AI: What matters most?
+YOU: Loyalty and being left alone, in equal parts.

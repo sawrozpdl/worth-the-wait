@@ -76,6 +76,7 @@ export function bumpUsage(uid) {
 export function blockedReason(user) {
   const c = cfg();
   const u = usageToday(user.uid);
+  if (user.profile?.flags?.possible_minor) return 'adults';
   if (u.mine >= c.dailyPerUser || u.total >= c.dailyTotal) return 'daily';
   if (user.voiceSeconds >= c.userBudgetSeconds) return 'budget';
   if (user.sessions.some((s) => s.status === 'processing')) return 'processing';

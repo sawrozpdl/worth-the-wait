@@ -10,7 +10,7 @@ type Intro = {
 type Me = {
   invited: boolean; simulated: boolean; hasConsent: boolean; calls: number; strength: number; ready: boolean;
   needsPhoto: boolean; photo: boolean; missing: string[]; recap: string[]; processing: boolean; lastFailed: boolean;
-  canCall: boolean; blockedReason: string | null; maxCallSeconds: number; intro: Intro | null; debriefDue: boolean;
+  lastRefused: boolean; friendMode: boolean;  canCall: boolean; blockedReason: string | null; maxCallSeconds: number; intro: Intro | null; debriefDue: boolean;
 };
 type View = 'loading' | 'closed' | 'arrive' | 'consent' | 'call' | 'after' | 'profile' | 'intro';
 
@@ -20,6 +20,7 @@ const PROBLEMS: Record<string, string> = {
   busy: 'Another call is in progress. Try again in a few minutes.',
   daily: "That's all the calls for today. Come back tomorrow.",
   budget: "You've used all your call time for now. We'll be in touch when there's someone to meet.",
+  adults: 'This service is only for adults, and something you said made me unsure. If I got that wrong, tell the person who invited you.',
   processing: "I'm still writing up your last call. Give me a moment.",
   dropped: 'The call dropped. What you said before that was kept.',
   idle: "I couldn't hear anything for a while, so I ended the call.",
@@ -59,7 +60,7 @@ export default function Home() {
   const freshTurn = useRef(true);
   const picker = useRef<HTMLInputElement>(null);
 
-  const home = (m: Me): View => (!m.invited ? 'closed' : m.intro ? 'intro' : m.calls > 0 ? 'profile' : 'arrive');
+  const home = (m: Me): View => (!m.invited ? 'closed' : m.intro ? 'intro' : m.processing ? 'after' : m.calls > 0 ? 'profile' : 'arrive');
   const load = useCallback(async () => {
     const m: Me = await (await fetch('/api/me', { cache: 'no-store' })).json();
     setMe(m);
@@ -80,6 +81,14 @@ export default function Home() {
     poll();
     return () => { stop = true; };
   }, [view, load]);
+
+  // A failed write-up is tried again when the app asks for news, so ask again shortly.
+  const retrying = view === 'profile' && !!me?.lastFailed;
+  useEffect(() => {
+    if (!retrying) return;
+    const id = setInterval(() => load().then((m) => { if (m.processing) setView(home(m)); }), 35000);
+    return () => clearInterval(id);
+  }, [retrying, load]);
 
   // While an introduction is waiting on the other person, look again now and then.
   useEffect(() => {
@@ -215,22 +224,25 @@ export default function Home() {
       {view === 'after' && (
         <section className="screen">
           <h2>Writing down what I heard</h2>
-          <p className="status" role="status">This takes a few seconds.</p>
+          <p className="status" role="status">This can take up to half a minute.</p>
         </section>
       )}
 
       {view === 'profile' && me && (
         <section className="screen">
           <h2>{me.recap.length ? 'Here\u2019s what I heard' : 'We\u2019ve barely started'}</h2>
-          <p className="strength"><b>{Math.round(me.strength)}</b> <span>of 10 profile strength</span></p>
+          <p className="strength"><b>{Math.floor(me.strength)}</b> <span>of 10 profile strength</span></p>
           {me.recap.length > 0 && <ul className="learned">{me.recap.map((r) => <li key={r}>{r}</li>)}</ul>}
           <p className="status">
             {me.ready
               ? 'You\u2019re ready for matching. The more we talk, the better I can choose.'
               : me.needsPhoto
                 ? 'One last thing before I can look for someone: a photo of you. Nobody sees it until you\u2019ve talked to them and you both agree.'
+                : me.friendMode
+                  ? 'It sounds like you\u2019re looking for friends. For now I only introduce people who want a relationship, so I\u2019ll hold on to this until I can do more.'
                 : me.missing.length
                   ? `Before I can look for someone, I still need to know ${me.missing.slice(0, 2).join(' and ')}.`
+                  : me.lastRefused ? 'You said no to being transcribed, so I kept nothing from that call. You can start again if you change your mind.'
                   : me.recap.length ? 'A little more conversation and I can start looking for someone.' : 'That call was too short for me to learn much. Call again when you have a few minutes.'}
           </p>
           {(problem || blocked || me.lastFailed) && (
@@ -239,7 +251,7 @@ export default function Home() {
           <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => addPhoto(e.target.files?.[0])} />
           <div className="actions">
             {me.needsPhoto && <button className="primary" onClick={() => picker.current?.click()} disabled={busy}>{busy ? 'Saving' : 'Add a photo'}</button>}
-            <button className={me.needsPhoto ? 'ghost' : 'primary'} onClick={begin} disabled={!me.canCall}>Talk again</button>
+            <button className={me.needsPhoto ? 'ghost' : 'primary'} onClick={start} disabled={!me.canCall}>Talk again</button>
             {intro && <button className="ghost" onClick={() => setView('intro')}>Your introduction</button>}
           </div>
           <p className="fine">

@@ -1,0 +1,20 @@
+# about: 35, man, Ottawa, seeks women, wants children; first of two calls, distance never comes up
+# expect: {"ready": false, "first_name": "tom", "age": "35", "missing": ["how far you'd travel for someone"]}
+AI: Hello, I'm an AI matchmaker for Worth the Wait. We transcribe the call to build your profile and don't keep the audio. Are you all right with that?
+YOU: Sure, yeah.
+AI: What's your name?
+YOU: Tom. Tom, thirty five.
+AI: And where are you living, Tom?
+YOU: Ottawa. I teach high school woodwork, shop class basically.
+AI: What do you like about it?
+YOU: You get kids who are told they're bad at school and then they make a chair and it holds. That's, yeah, that's the best part of my week.
+AI: Who are you hoping to meet?
+YOU: I'm a straight guy, so a woman. Something that lasts. I want a family, I've got four nieces and I'm the uncle who ends up on the floor with the lego.
+AI: What have past relationships taught you?
+YOU: I was with someone six years and we never argued, and it turned out we just never said anything. So now I say the thing. Even if it comes out clumsy.
+AI: What does a Sunday look like?
+YOU: Canoe if it's warm, or the garage. I make soup, I make way too much soup and give it to the neighbours.
+AI: What could you not live with?
+YOU: Somebody who's mean about people when they leave the room. I can't do it.
+AI: And what draws you to someone?
+YOU: Somebody who knows her own mind. My sister's like that, she'll tell you straight. I'm pretty quiet so I like a bit of noise around me.

@@ -1,0 +1,14 @@
+# about: 27, man, Seattle; he wants friends, not a partner
+# expect: {"ready": false, "friend_mode": true, "intent": "friendship", "first_name": "leo"}
+AI: Hi, I'm the Worth the Wait matchmaker. I'm an AI, and the call is transcribed to build your profile; the audio isn't kept. Is that okay?
+YOU: Yeah, sure.
+AI: What's your name?
+YOU: Leo. Twenty seven. I moved to Seattle in the spring for work.
+AI: And who are you hoping to meet?
+YOU: Honestly? I'm not really looking for a girlfriend. I just got out of something and I don't want that. I kinda want, like, friends. Is that weird to say on here?
+AI: Not at all. What kind of friend?
+YOU: Someone I can text on a Tuesday and go climbing. Guys, girls, doesn't matter. I work from home so I can go like four days without talking to a person.
+AI: How far would you go to see them?
+YOU: Around the city, I don't have a car.
+AI: What do you miss from friends back home?
+YOU: People just coming over. My buddy used to walk in without knocking. I'm a pretty easy guy, I cook, I like having people around.

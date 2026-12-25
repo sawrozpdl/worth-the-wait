@@ -1,6 +1,6 @@
 # Roadmap
 
-Last updated 2026-12-18. Stage one is the hand-run test described in `docs/PLAN.md`. This file says
+Last updated 2026-12-25. Stage one is the hand-run test described in `docs/PLAN.md`. This file says
 what exists, what was actually verified, and what is left, in the order it should be done.
 
 ## Done
@@ -11,16 +11,19 @@ what exists, what was actually verified, and what is left, in the order it shoul
 | Four design prototypes | `design/`; **Ember chosen** |
 | Voice call (relay to Vertex AI Live, captions, timer, orb) | Built. Simulated calls verified. Real: handshake only |
 | Matchmaker persona: first call, follow-up, debrief | Built. Never heard on a real call |
-| Post-call profile write-up, strength 1–10, readiness | Built. One real run on a 4-line made-up transcript |
+| Post-call profile write-up, strength 1–10, readiness | Built. Real model checked on 12 made-up transcripts (`npm run writeups`). Never run on a real call |
+| Failed or interrupted write-ups are tried again (3 times), or by `founder retry` | Built, covered by `npm run flow` |
+| Quotes checked in code; refusing transcription keeps nothing; possible minors cannot call | Built; the first two by `npm run writeups`, the last by `npm run flow` |
 | Spending guards | Built: 9 min/call, 3 calls/person/day, 6/day total, 45 min/person, 1 at a time, 90 s idle hang-up |
 | Hidden photo, served only after mutual reveal | Built, covered by `npm run flow` |
 | Invite links and invite-only mode | Built, covered by `npm run flow` |
-| Founder tools: invite, people, propose, show, approve, credit, schedule, cancel | Built. `propose` only run in simulation |
+| Founder tools: invite, people, propose, show, approve, credit, schedule, cancel, retry, adult | Built. `propose` run with the real model on 7 made-up people |
 | Introduction screens: pitch, waiting, pay, call, reveal, revealed | Built, checked in desktop Chrome |
 | Delete everything | Built, covered by `npm run flow` |
 
-**Never tested:** a real spoken call; any real phone; real pair proposals; `next build` / production
-mode; more than one person using it at once.
+**Never tested:** a real spoken call; any real phone; write-ups or proposals from real people's words
+(only made-up ones); more than three people using it at once. Production mode has only been run on the
+laptop, in simulation (`next build`, then `npm run flow` against it).
 
 ## Where the build differs from the plan (and why)
 
@@ -57,20 +60,38 @@ follow-up. The agent must not hold real conversations itself.
   `lib/voice.ts`.
 - **Done when:** two real calls complete on each phone and the cost per call is written down.
 
-### 2. Real profile write-ups and real proposals
+### 2. Real profile write-ups and real proposals  *(built and run; the founder still has to read them)*
 
-- Write five realistic transcripts (different people, one under-18 hint, one friendship-seeker, one
-  who refuses consent, one very short) under `scripts/fixtures/` and a script that runs
-  `extractAfterCall` on each with the real model and prints fields, strength and flags. Check no
-  field is filled without a quote, and that strength reaches 4 only with all seven basics.
-- Seed 6–8 fake people from those profiles and run `founder propose` with the real model. Read
-  every pitch: no name, exact age, city or employer; ineligible pairs (orientation, dealbreakers,
-  distance) rejected. Adjust `INSTRUCTIONS` in `server/matchmaker.mjs`.
-- **Retry for failed write-ups is missing.** A session whose write-up fails is marked `failed` and
-  the app says "I'll try again", but nothing does. Add a retry (on next `/api/me`, or a
-  `founder retry` command).
-- **Done when:** the fixture script and a proposal run have been read by a person and look right.
-  These are text calls costing a fraction of a cent.
+`npm run writeups` runs the real write-up on the 12 transcripts in `scripts/fixtures/` (seven adults,
+a follow-up that contradicts the first call, a possible minor, a friendship-seeker, a refusal, a very
+short call) and checks them. To try proposals on the same made-up people:
+
+```
+DATA_DIR=/some/empty/dir npm run writeups -- --seed
+DATA_DIR=/some/empty/dir FAKE_VOICE=0 npm run founder propose
+```
+
+What running it for real changed:
+
+- Anything without a genuine quote from the member is dropped in code, not only asked for in the prompt.
+- Facts told in confidence (past relationships, health, sobriety, religion, family trouble) are marked
+  `private`. The pitch writer is not given anything so marked, nor the other person's name, and
+  `approve` refuses a pitch containing a name, city or exact age. The marking is the model's judgement
+  and misses some ("working on asking for things earlier" got through once), so **read every pitch**.
+- Who wants to meet whom is decided in code (`couldMeet`). The model twice called a woman who wants to
+  meet women eligible for a man.
+- Pairs are judged five per call, side by side. With all 21 in one call the scores wandered and good
+  pairs went missing; four runs in a row now give the same three pairs.
+- Signs of being under 18 are also checked in code (`soundsUnder18`): the model missed an obvious case
+  once in four runs. A wrong hit only pauses the person until `founder adult <who>`.
+- A failed model call is tried once more. One proposal run died part-way, probably on a single bad reply (the error was not captured).
+- Measured cost, estimated at $0.30/$2.50 per million tokens in/out: about 1 cent per write-up, about
+  2 cents to judge seven pairs, plus the pitches. Check the billing page before relying on it.
+- `propose` judges at most 40 pairs a run, shared out evenly and at random, so with a large pool run it
+  more than once. Raising `maxPairs` in `server/matchmaker.mjs` costs more per run.
+
+- **Done when:** the founder has read the output of both commands and is happy with the profiles and
+  the tone of the pitches.
 
 ### 3. A real database and a host
 
@@ -87,11 +108,10 @@ Nothing can be shared while it lives on a laptop.
   (WebSockets supported, request timeout up to 60 minutes; set it above the 9-minute call) with
   **max instances = 1** until the counters are shared. Give the service its own service account
   with the Vertex AI User role instead of the founder's personal login. Set `HOST=0.0.0.0`,
-  `INVITE_ONLY=1`, `BASE_URL`, `FAKE_VOICE=0`. Make the `wtw_uid` cookie `Secure` in production
-  (the invite route already does; `app/api/me/route.ts` does not).
+  `INVITE_ONLY=1`, `BASE_URL`, `FAKE_VOICE=0`. The `wtw_uid` cookie is
+  `Secure` when the host sends `x-forwarded-proto: https` (Cloud Run does).
 - **Money safety before going public:** a budget alert on the GCP billing account, and keep
   `DAILY_CALLS_TOTAL` low at first. Confirm with the founder before deploying anything.
-- Run `npm run build` and `npm start` locally first; production mode has never been run.
 - **Done when:** the founder opens an invite link on their phone over https and completes a call.
 
 ### 4. What the law and basic decency require before strangers use it
@@ -106,8 +126,8 @@ Nothing can be shared while it lives on a laptop.
 - **Report and safety:** a "Report a problem" link on the call and reveal screens that reaches the
   founder; a short safety note before a pair's call. A `founder photo <who>` command so the founder
   can look at a photo before approving an introduction (there is no moderation today).
-- **Flags:** `possible_minor` only blocks readiness. Surface it and `friend_mode` in
-  `founder people`, and stop further calls for a flagged minor.
+- **Flags:** done. `founder people` shows them; a possible minor cannot call until `founder adult <who>`.
+  Still open: deciding whether a flagged minor's transcript should be deleted.
 - **Done when:** a first-time visitor can read what happens to their data before speaking.
 
 ### 5. Telling people something happened
@@ -141,6 +161,9 @@ about the other person, only "open the app".
 
 ## Smaller known gaps
 
+- Profile strength climbs fast: one full call can reach 7 or 8 of 10, which leaves little to grow over
+  later calls. Tune `score()` in `server/extract.mjs` after hearing real calls.
+- A write-up takes 10 to 20 seconds with the real model, which is a long time to look at one screen.
 - A reveal question never expires if one person does not answer; an unanswered revealed
   introduction keeps both people "busy" until they tap "Close this introduction".
 - Every call may run the full 9 minutes; the plan wanted 3–5 minute follow-ups. Pass a shorter

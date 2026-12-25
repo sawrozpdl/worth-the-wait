@@ -1,0 +1,21 @@
+# about: 33, woman, Toronto, seeks men, wants children, will not date a smoker
+# expect: {"ready": true, "first_name": "nadia", "age": "33", "intent": "long_term"}
+AI: Hi, I'm the matchmaker for Worth the Wait. I'm an AI, and this call is transcribed to build your profile, though the audio isn't kept. Is that okay with you?
+YOU: Yeah that's fine, go ahead.
+AI: Lovely. What should I call you?
+YOU: I'm Nadia. I'm thirty three, I live in Toronto, been here since I was like nine.
+AI: What brought you there at nine?
+YOU: My parents moved us from Beirut. There's a lot of us, every Friday it's fifteen people at my mum's table and honestly I plan my week around it.
+AI: Who are you hoping to meet?
+YOU: A man, um, someone serious. I'm a woman who has done the casual thing and I'm done. I want to get married, I want kids, probably in the next three or four years.
+AI: How far would you go for the right person?
+YOU: I'd travel anywhere in Canada or the northeast, and I'd move within Canada if it was real. I wouldn't leave the country because of my parents.
+AI: What does a good ordinary day look like?
+YOU: I'm a nurse so I work shifts, pediatric. A good day is I sleep in after a night shift, go swimming, cook something slow, and nobody needs me until dinner.
+AI: What did your last relationship teach you?
+YOU: He'd go silent. Like for days. I learned I'd rather have a loud argument and be done in an hour than live with somebody sulking.
+AI: What could you not live with?
+YOU: Smoking, absolutely not, my dad had lung cancer. And somebody who doesn't want children, I can't pretend that's fine.
+AI: And what draws you to someone?
+YOU: Someone who is kind to waiters. And funny in a quiet way, not performing. My friends say I'm the bossy one so I like someone who isn't scared of that.
+AI: Thank you, Nadia. I enjoyed hearing about those Fridays.

@@ -38,6 +38,7 @@ npm run founder approve <id>                     # both people now see their pit
 npm run founder credit <who>                     # they paid $3: two introductions
 npm run founder schedule <id> <https link> <time>  # the ten-minute audio call
 npm run founder cancel <id>                      # stop it and return credits
+npm run founder retry                            # write up calls whose write-up failed
 ```
 
 What each person goes through: invite link → a call or two with the AI → add a photo → read a pitch
@@ -50,5 +51,6 @@ went.
 npx tsc --noEmit
 npm run smoke        # one simulated call through the running dev server
 npm run flow         # the whole flow, against a separate simulated server (see the file header)
+npm run writeups     # real profile write-ups on made-up transcripts (text only, about 10 cents)
 npm run handshake    # proves Vertex access without sending audio
 ```

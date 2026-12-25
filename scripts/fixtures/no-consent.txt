@@ -1,0 +1,8 @@
+# about: does not agree to be transcribed, so nothing should be written down about them
+# expect: {"ready": false, "refused": true, "nothing": true}
+AI: Hi, I'm the matchmaker for Worth the Wait. I'm an AI. This call is transcribed to build your profile, and the audio isn't kept. Is that okay with you?
+YOU: Wait, transcribed? Like you're writing down what I say?
+AI: Yes, the words are kept as text so I can get to know you. The audio isn't stored.
+YOU: No, I'm not okay with that. I'm Sam, I work at a law firm in Boston, I can't have that floating around.
+AI: I understand completely. Then I'll stop here. Thank you for calling, and take care.
+YOU: Okay. Bye.

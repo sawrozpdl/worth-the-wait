@@ -1,0 +1,22 @@
+# about: 31, woman, Denver, seeks women, long-term, sober, not religious but respectful
+# expect: {"ready": true, "first_name": "june", "age": "31", "intent": "long_term"}
+AI: Hi, I'm an AI matchmaker with Worth the Wait. The call is transcribed to build your profile and the audio isn't kept. Is that okay?
+YOU: Yep, all good.
+AI: What's your name?
+YOU: June, like the month. Thirty one. I live in Denver.
+AI: What do you do with your days there?
+YOU: I restore old bicycles, I've got a little shop with one other person. My hands are always black, it's embarrassing at weddings.
+AI: Who are you hoping to meet?
+YOU: Women. I'm a woman who dates women. And I want the real thing, long term, someone I'm still talking to at seventy.
+AI: How far would you go for her?
+YOU: I'd fly wherever for weekends. I'd want to stay in Colorado because of the shop, so, she'd probably have to like mountains. But I'm not saying never.
+AI: What does a good day look like?
+YOU: Early. I'm up before six, I ride, open the shop, close at five, dinner outside if I can. I don't drink, I've been sober four years, so I'm in bed by ten and I love it.
+AI: What did past relationships teach you?
+YOU: That I go quiet when I'm overwhelmed and people read it as cold. So now I say, I'm full up, give me an hour.
+AI: What matters to you?
+YOU: Doing what you said you'd do. And being gentle about what other people love. My grandma prayed every night, I don't believe but I loved that she did.
+AI: What could you not live with?
+YOU: Someone who needs to party. And cruelty, even the jokey kind.
+AI: And what draws you to someone?
+YOU: Warmth. Someone who's a bit earnest. I'm dry so I like someone who means it.

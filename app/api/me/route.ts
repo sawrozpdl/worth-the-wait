@@ -1,7 +1,8 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { cfg } from '../../../server/config.mjs';
 import { getUser, deleteUser, validUid, userExists, hasPhoto, blockedReason } from '../../../server/store.mjs';
+import { retryIfDue } from '../../../server/writeup.mjs';
 import { currentIntro, viewFor, withdraw, debriefDue } from '../../../server/intros.mjs';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +16,8 @@ async function identify() {
   if (c.inviteOnly) return userExists(uid) ? uid : null;
   if (!validUid(uid)) {
     uid = crypto.randomUUID();
-    jar.set('wtw_uid', uid, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 24 * 365 });
+    const secure = (await headers()).get('x-forwarded-proto') === 'https';
+    jar.set('wtw_uid', uid, { httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: 60 * 60 * 24 * 365 });
   }
   return uid;
 }
@@ -24,6 +26,7 @@ export async function GET() {
   const c = cfg();
   const uid = await identify();
   if (!uid) return NextResponse.json({ invited: false, simulated: c.fake });
+  retryIfDue(uid);
   const user = getUser(uid);
   const last = user.sessions[user.sessions.length - 1];
   const blocked = blockedReason(user);
@@ -38,10 +41,12 @@ export async function GET() {
     ready: user.ready && photo,
     needsPhoto: user.ready && !photo,
     photo,
+    friendMode: !!user.profile?.flags?.friend_mode,
     missing: user.missing,
     recap: user.profile?.recap || [],
-    processing: last?.status === 'processing',
+    processing: user.sessions.some((s: { status: string }) => s.status === 'processing'),
     lastFailed: last?.status === 'failed',
+    lastRefused: last?.status === 'refused',
     canCall: !blocked,
     blockedReason: blocked,
     maxCallSeconds: c.maxCallSeconds,
